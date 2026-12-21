@@ -264,6 +264,9 @@
         <span id="cam-icon">🎥</span>
         <span id="cam-label">위에서 보기</span>
       </button>
+      <button id="btn-gfx" class="btn-glossy-dark text-white text-xs sm:text-sm font-jua px-2.5 py-2 rounded-xl" title="그래픽 설정">
+        ⚙️
+      </button>
       <button id="btn-sound" class="btn-glossy-dark text-white text-xs sm:text-sm font-jua px-2.5 py-2 rounded-xl" title="소리 켜기/끄기">
         🔊
       </button>
@@ -1264,6 +1267,162 @@
       SEASON_U.snow.value += ((s === 3 ? 1 : 0) - SEASON_U.snow.value) * k;
     }
 
+    // =========================================================================
+    // 그래픽 품질: 가볍게(low) / 보통(normal) / 고급 실사(high)
+    // =========================================================================
+    const GFX_KEY = "gochang-gfx";
+    const GFX_LEVELS = { low: "가볍게", normal: "보통", high: "고급 (실사)" };
+    const gfx = { level: "normal", chosen: false, composer: null, bloom: null, loading: null, probe: null };
+    let sunLight = null;
+    try {
+      const v = localStorage.getItem(GFX_KEY);
+      if (GFX_LEVELS[v]) { gfx.level = v; gfx.chosen = true; }
+      else if ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2)) gfx.level = "low";
+    } catch (e) {}
+
+    function localToast(msg, color = "#ffffff") {
+      const container = document.getElementById("toast-container");
+      if (!container) return;
+      const el = document.createElement("div");
+      el.className = "toast-animate bg-slate-900/92 border border-amber-300/60 px-4 py-2 rounded-2xl shadow-xl font-jua text-sm sm:text-base text-center";
+      el.style.color = color;
+      el.textContent = msg;
+      container.innerHTML = "";
+      container.appendChild(el);
+    }
+    function loadScriptOnce(src) {
+      return new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = src; s.onload = res; s.onerror = rej;
+        document.head.appendChild(s);
+      });
+    }
+    // 실사 모드 색 보정: 채도·대비를 조금 올리고 가장자리를 살짝 어둡게
+    const GradeShader = {
+      uniforms: { tDiffuse: { value: null }, sat: { value: 1.0 }, contrast: { value: 1.08 }, vignette: { value: 0.18 }, warm: { value: 0.012 } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float sat; uniform float contrast; uniform float vignette; uniform float warm; varying vec2 vUv;
+        void main(){
+          vec3 c = texture2D(tDiffuse, vUv).rgb;
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, sat);
+          c = (c - 0.5) * contrast + 0.5;
+          c += vec3(warm, warm * 0.4, -warm);
+          vec2 d = (vUv - 0.5) * vec2(1.0, 0.85);
+          c *= 1.0 - vignette * smoothstep(0.25, 0.75, length(d));
+          gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+        }`
+    };
+    function buildComposer() {
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      // 화면과 똑같이 sRGB로 그려요 (하늘·안개 색이 화면 기준이라서)
+      const opts = { encoding: THREE.sRGBEncoding };
+      const rt = renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget
+        ? new THREE.WebGLMultisampleRenderTarget(size.x, size.y, opts)
+        : new THREE.WebGLRenderTarget(size.x, size.y, opts);
+      if (rt.samples !== undefined) rt.samples = 4;
+      const composer = new THREE.EffectComposer(renderer, rt);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(window.innerWidth, window.innerHeight);
+      composer.addPass(new THREE.RenderPass(scene, camera));
+      const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.35, 0.97);
+      composer.addPass(bloom);
+      const grade = new THREE.ShaderPass(GradeShader);
+      composer.addPass(grade);
+      gfx.composer = composer; gfx.bloom = bloom;
+    }
+    function setShadowMapSize(n) {
+      if (!sunLight || sunLight.shadow.mapSize.x === n) return;
+      sunLight.shadow.mapSize.set(n, n);
+      if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+    }
+    async function applyGfx(level, save) {
+      if (!GFX_LEVELS[level]) level = "normal";
+      if (save) { gfx.chosen = true; try { localStorage.setItem(GFX_KEY, level); } catch (e) {} }
+      if (level === "high" && !THREE.EffectComposer) {
+        try {
+          gfx.loading = gfx.loading || loadScriptOnce("lib/postfx.js");
+          await gfx.loading;
+        } catch (e) {
+          gfx.loading = null;
+          localToast("고급 그래픽을 불러오지 못했어요. 보통으로 할게요.", "#fca5a5");
+          level = "normal";
+        }
+      }
+      gfx.level = level;
+      if (!renderer) return;
+      const dpr = window.devicePixelRatio || 1;
+      renderer.setPixelRatio(Math.min(dpr, level === "low" ? 1 : level === "normal" ? 1.5 : 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (sunLight) {
+        sunLight.castShadow = level !== "low";
+        setShadowMapSize(level === "high" ? 4096 : 2048);
+        sunLight.shadow.radius = level === "high" ? 2 : 1;
+      }
+      sceneryTrees.forEach(t => { if (!t.userData.near) t.visible = level !== "low"; });
+      if (seasonFx) seasonFx.geo.setDrawRange(0, level === "low" ? 250 : seasonFx.N);
+      if (level === "high") {
+        if (!gfx.composer) buildComposer();
+        else { gfx.composer.setPixelRatio(renderer.getPixelRatio()); gfx.composer.setSize(window.innerWidth, window.innerHeight); }
+      }
+      updateGfxMenu();
+    }
+    function renderFrame() {
+      if (gfx.level === "high" && gfx.composer) gfx.composer.render();
+      else renderer.render(scene, camera);
+    }
+    // 게임이 시작되면 몇 초 동안 화면이 얼마나 부드러운지 재 봐요
+    function startGfxProbe() { gfx.probe = { t: 0, frames: 0, last: performance.now() }; }
+    function tickGfxProbe() {
+      const P = gfx.probe;
+      if (!P) return;
+      const now = performance.now(), d = (now - P.last) / 1000;
+      P.last = now;
+      if (document.hidden || d > 1) return;
+      P.t += d;
+      if (P.t < 2) return;          // 처음 2초는 준비 시간
+      P.frames++;
+      if (P.t < 7) return;
+      const fps = P.frames / (P.t - 2);
+      gfx.probe = null;
+      if (fps < 24 && gfx.level === "high") {
+        localToast("🐢 화면이 느려요. ⚙️에서 그래픽을 '보통'으로 바꿔 보세요.", "#fde68a");
+      } else if (fps < 22 && gfx.level === "normal" && !gfx.chosen) {
+        applyGfx("low", false);
+        localToast("🐢 기기가 조금 느려서 그래픽을 가볍게 바꿨어요. (⚙️에서 바꿀 수 있어요)", "#fde68a");
+      }
+    }
+    function updateGfxMenu() {
+      document.querySelectorAll("[data-gfx]").forEach(b => {
+        const on = b.dataset.gfx === gfx.level;
+        b.style.background = on ? "#f59e0b" : "rgba(51,65,85,0.9)";
+        b.style.color = on ? "#1f2937" : "#f1f5f9";
+      });
+    }
+    function toggleGfxMenu() {
+      let m = document.getElementById("gfx-menu");
+      if (!m) {
+        m = document.createElement("div");
+        m.id = "gfx-menu";
+        m.style.cssText = "position:fixed;top:58px;right:10px;z-index:45;background:rgba(15,23,42,0.94);border:2px solid rgba(252,211,77,0.6);" +
+          "border-radius:16px;padding:10px;display:none;flex-direction:column;gap:6px;min-width:170px;box-shadow:0 10px 30px rgba(0,0,0,.35)";
+        m.innerHTML = `<div class="font-jua" style="color:#fde68a;font-size:15px;text-align:center;margin-bottom:2px">그래픽</div>` +
+          Object.entries(GFX_LEVELS).map(([k, v]) =>
+            `<button data-gfx="${k}" class="font-jua" style="border-radius:10px;padding:7px 10px;font-size:14px;text-align:left">` +
+            `${k === "low" ? "🐢" : k === "normal" ? "🙂" : "✨"} ${v}</button>`).join("") +
+          `<div style="color:#94a3b8;font-size:11px;line-height:1.35;margin-top:2px">고급은 좋은 컴퓨터나<br>교실 TV 화면에 알맞아요.</div>`;
+        document.body.appendChild(m);
+        m.addEventListener("click", e => {
+          const b = e.target.closest("[data-gfx]");
+          if (!b) return;
+          applyGfx(b.dataset.gfx, true);
+          m.style.display = "none";
+        });
+      }
+      m.style.display = m.style.display === "flex" ? "none" : "flex";
+      updateGfxMenu();
+    }
+
     // 반짝이는 반사광을 위한 "사진 스튜디오" 환경맵 (파일 없이 코드로 만듦)
     function createStudioEnvironment() {
       const env = new THREE.Scene();
@@ -1354,6 +1513,7 @@
       scene.add(hemi);
 
       const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
+      sunLight = sun;
       seasonColor(sun.color, [0xfff3e2, 0xfff1dc, 0xffdcae, 0xe6eeff]);
       sun.position.set(14, 30, 9);
       sun.castShadow = true;
@@ -1378,6 +1538,7 @@
       loadModels();
       window.addEventListener("resize", onResize);
       onResize();
+      applyGfx(gfx.level, false);
       animate();
     }
 
@@ -1390,6 +1551,7 @@
       camPosTop.set(0.01, 29.5 * scale, 0.01);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (gfx.composer) { gfx.composer.setPixelRatio(renderer.getPixelRatio()); gfx.composer.setSize(w, h); }
     }
 
     function buildEnvironmentAndBoard() {
@@ -3083,6 +3245,7 @@
 
       animateWorld(dt, elapsed);
       updateSeasonVisuals(dt);
+      tickGfxProbe();
       // 말 캐릭터가 제자리에서 살짝 숨쉬듯 흔들림
       playerTokens.forEach((tok, i) => {
         const body = tok && tok.userData.body;
@@ -3092,7 +3255,7 @@
         body.rotation.y = Math.sin(ph * 0.5) * 0.12;
       });
 
-      renderer.render(scene, camera);
+      renderFrame();
     }
 
     // =========================================================================
@@ -3950,6 +4113,7 @@
       isTopDown = !isTopDown;
       document.getElementById("cam-label").textContent = isTopDown ? "입체 뷰" : "위에서 보기";
     });
+    document.getElementById("btn-gfx").addEventListener("click", () => toggleGfxMenu());
     document.getElementById("btn-sound").addEventListener("click", (e) => {
       sfx.enabled = !sfx.enabled;
       e.currentTarget.textContent = sfx.enabled ? "🔊" : "🔇";
@@ -4508,6 +4672,7 @@
       gameState.currentIdx = -1;
       applyState(snap, null);
       seasonState.ready = true;
+      startGfxProbe();
       if (!online.on) gameState.busy = false;
       updateHUD();
       startTimer();
