@@ -709,6 +709,69 @@
     // =========================================================================
     // 3. THREE.JS SCENE SETUP & PROCEDURAL TEXTURES
     // =========================================================================
+
+    // ---------- 색 관리: 코드의 16진수 색은 화면에 보이는 색(sRGB)으로 해석 ----------
+    // 조명 계산은 선형 공간에서 하고, 마지막에 sRGB로 바꿔 내보내요 (요즘 three.js 기본 방식).
+    (() => {
+      const C = THREE.Color.prototype;
+      const rawSetHex = C.setHex, rawSetStyle = C.setStyle, rawGetHex = C.getHex;
+      C.setHex = function (hex) { rawSetHex.call(this, hex); return this.convertSRGBToLinear(); };
+      C.setStyle = function (s) { rawSetStyle.call(this, s); return this.convertSRGBToLinear(); };
+      C.getHex = function () { return rawGetHex.call(this.clone().convertLinearToSRGB()); };
+      const BaseCanvasTexture = THREE.CanvasTexture;
+      THREE.CanvasTexture = class extends BaseCanvasTexture {
+        constructor(...a) { super(...a); this.encoding = THREE.sRGBEncoding; }
+      };
+    })();
+
+    // ---------- 모서리가 둥근 상자 (면마다 UV가 그대로라 기존 텍스처를 그대로 씀) ----------
+    const roundedBoxCache = {};
+    function roundedBoxGeometry(w, h, d, r, k = 3) {
+      r = Math.min(r, Math.min(w, h, d) / 2 - 0.0005);
+      if (r <= 0.002) return new THREE.BoxGeometry(w, h, d);
+      const key = [w, h, d, r, k].map(v => +v.toFixed(4)).join("|");
+      if (roundedBoxCache[key]) return roundedBoxCache[key];
+      const n = 2 * k + 1;
+      const geo = new THREE.BoxGeometry(w, h, d, n, n, n);
+      const L = [w, h, d];
+      // 균일한 격자 위치 t(0~1)를 "가장자리에 몰린" 위치로 바꿔요. 가운데 한 칸이 평평한 면이 돼요.
+      const remap = (t, len) => {
+        const i = t * n, half = len / 2 - r;
+        let c;
+        if (i <= k) c = -half - r * Math.tan((k - i) / k * Math.PI / 4);
+        else if (i >= n - k) c = half + r * Math.tan((i - (n - k)) / k * Math.PI / 4);
+        else c = -half + (i - k) * 2 * half;
+        return c;
+      };
+      const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
+      const per = (n + 1) * (n + 1);
+      // BoxGeometry 면 순서: +x, -x, +y, -y, +z, -z / 각 면의 (u축, v축)
+      const faceAxes = [[2, 1], [2, 1], [0, 2], [0, 2], [0, 1], [0, 1]];
+      const v = new THREE.Vector3(), inner = new THREE.Vector3();
+      for (let idx = 0; idx < pos.count; idx++) {
+        const p = [pos.getX(idx), pos.getY(idx), pos.getZ(idx)];
+        const q = p.map((c, a) => remap(c / L[a] + 0.5, L[a]));
+        const [ua, va] = faceAxes[Math.floor(idx / per)];
+        const u0 = uv.getX(idx), v0 = uv.getY(idx);
+        uv.setXY(idx,
+          (remap(u0, L[ua]) / L[ua] + 0.5),
+          (remap(v0, L[va]) / L[va] + 0.5));
+        v.set(q[0], q[1], q[2]);
+        inner.set(
+          THREE.MathUtils.clamp(q[0], -w / 2 + r, w / 2 - r),
+          THREE.MathUtils.clamp(q[1], -h / 2 + r, h / 2 - r),
+          THREE.MathUtils.clamp(q[2], -d / 2 + r, d / 2 - r));
+        v.sub(inner);
+        const len = v.length();
+        if (len > 1e-6) { v.divideScalar(len); nor.setXYZ(idx, v.x, v.y, v.z); v.multiplyScalar(r).add(inner); }
+        else v.copy(inner);
+        pos.setXYZ(idx, v.x, v.y, v.z);
+      }
+      geo.computeBoundingBox(); geo.computeBoundingSphere();
+      roundedBoxCache[key] = geo;
+      return geo;
+    }
+
     let scene, camera, renderer, maxAniso = 4;
     let isTopDown = false;
     const camPosIso = new THREE.Vector3(21.5, 22.5, 21.5);
@@ -740,40 +803,64 @@
       const c = document.createElement("canvas");
       c.width = 512; c.height = 512;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#5c9a34";
+      ctx.fillStyle = "#6a9f50";
       ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 180; i++) {
-        const x = Math.random() * 512, y = Math.random() * 512, r = 20 + Math.random() * 60;
-        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-        g.addColorStop(0, Math.random() > 0.5 ? "rgba(105,155,58,0.22)" : "rgba(42,78,24,0.22)");
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      }
-      for (let i = 0; i < 6500; i++) {
-        ctx.fillStyle = Math.random() > 0.5 ? "rgba(130,180,75,0.25)" : "rgba(30,58,18,0.25)";
-        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 4);
+      // 큰 얼룩 (밝고 어두운 잔디 결) — 가장자리를 넘어가면 반대쪽에도 그려 이음새를 없앰
+      const blob = (x, y, r, col) => {
+        for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+          const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+          g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g; ctx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+        }
+      };
+      for (let i = 0; i < 60; i++) blob(Math.random() * 512, Math.random() * 512, 40 + Math.random() * 90,
+        Math.random() > 0.5 ? "rgba(150,200,90,0.20)" : "rgba(60,120,45,0.18)");
+      // 짧은 잎 결
+      for (let i = 0; i < 2600; i++) {
+        const x = Math.random() * 512, y = Math.random() * 512;
+        ctx.strokeStyle = Math.random() > 0.5 ? "rgba(170,215,110,0.22)" : "rgba(50,105,40,0.16)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (Math.random() - 0.5) * 3, y - 4 - Math.random() * 4); ctx.stroke();
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(8, 8);
+      tex.repeat.set(14, 14);
       tex.anisotropy = maxAniso;
       return tex;
     }
 
+    // 보드 아래 부드러운 그림자 (바닥에 붙어 있는 느낌)
+    function createSoftShadowTexture() {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const x = c.getContext("2d");
+      x.filter = "blur(18px)";
+      x.fillStyle = "rgba(0,0,0,1)";
+      roundRect(x, 40, 40, 176, 176, 26); x.fill();
+      x.filter = "none";
+      const t = new THREE.CanvasTexture(c);
+      t.encoding = THREE.LinearEncoding;
+      return t;
+    }
+
     function createWoodTexture() {
       const c = document.createElement("canvas");
-      c.width = 512; c.height = 128;
+      c.width = 1024; c.height = 256;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#6d503c";
-      ctx.fillRect(0, 0, 512, 128);
-      for (let i = 0; i < 90; i++) {
-        ctx.fillStyle = i % 2 === 0 ? "rgba(58,40,28,0.22)" : "rgba(145,112,85,0.18)";
-        ctx.fillRect(0, Math.random() * 128, 512, 1 + Math.random() * 4);
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, "#a86d42"); g.addColorStop(1, "#8a5532");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 256);
+      for (let i = 0; i < 140; i++) {
+        const y = Math.random() * 256, amp = 2 + Math.random() * 5, f = 0.004 + Math.random() * 0.01, ph = Math.random() * 6;
+        ctx.strokeStyle = Math.random() > 0.5 ? "rgba(90,50,25,0.10)" : "rgba(220,170,120,0.08)";
+        ctx.lineWidth = 0.8 + Math.random() * 2;
+        ctx.beginPath();
+        for (let x = 0; x <= 1024; x += 16) { const yy = y + Math.sin(x * f + ph) * amp; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }
+        ctx.stroke();
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(3, 1);
+      tex.repeat.set(4, 1);
       tex.anisotropy = maxAniso;
       return tex;
     }
@@ -815,58 +902,76 @@
       return tex;
     }
 
+    // 명소 칸: 크림색 카드 + 위쪽 색 띠(아이콘) + 큰 이름 + 가격 알약. 칸 비율(1.56:2.3)에 맞춘 캔버스라 글자가 늘어나지 않아요.
+    function fitFont(ctx, text, maxW, size, weightFamily) {
+      ctx.font = `${size}px ${weightFamily}`;
+      while (size > 30 && ctx.measureText(text).width > maxW) { size -= 2; ctx.font = `${size}px ${weightFamily}`; }
+      return size;
+    }
     function createPropertyTexture(data, bgHex) {
+      const W = 512, H = 756;
       const c = document.createElement("canvas");
-      c.width = 512; c.height = 512;
+      c.width = W; c.height = H;
       const ctx = c.getContext("2d");
+      const dark = shadeColor(bgHex, -40);
 
-      const grad = ctx.createLinearGradient(0, 0, 0, 512);
-      grad.addColorStop(0, bgHex);
-      grad.addColorStop(1, shadeColor(bgHex, -22));
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = "#fffdf6";
+      ctx.fillRect(0, 0, W, H);
+      const paper = ctx.createLinearGradient(0, 0, 0, H);
+      paper.addColorStop(0, "rgba(255,255,255,0)"); paper.addColorStop(1, "rgba(120,100,60,0.07)");
+      ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
 
-      const shine = ctx.createLinearGradient(0, 0, 0, 220);
-      shine.addColorStop(0, "rgba(255,255,255,0.38)");
-      shine.addColorStop(1, "rgba(255,255,255,0.0)");
-      ctx.fillStyle = shine;
-      ctx.fillRect(14, 14, 484, 200);
+      // 위쪽 색 띠
+      const band = ctx.createLinearGradient(0, 0, W, 330);
+      band.addColorStop(0, shadeColor(bgHex, 26)); band.addColorStop(1, bgHex);
+      ctx.fillStyle = band;
+      roundRect(ctx, 18, 18, W - 36, 300, 34); ctx.fill();
+      const gloss = ctx.createLinearGradient(0, 18, 0, 170);
+      gloss.addColorStop(0, "rgba(255,255,255,0.35)"); gloss.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gloss; roundRect(ctx, 18, 18, W - 36, 150, 34); ctx.fill();
+      // 띠 무늬 (은은한 점)
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      for (let yy = 40; yy < 300; yy += 34) for (let xx = 40 + (yy % 68 ? 17 : 0); xx < W - 30; xx += 34) { ctx.beginPath(); ctx.arc(xx, yy, 4, 0, Math.PI * 2); ctx.fill(); }
 
-      ctx.strokeStyle = "rgba(255,255,255,0.55)";
-      ctx.lineWidth = 10;
-      ctx.strokeRect(14, 14, 484, 484);
-
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "96px sans-serif";
-      ctx.fillText(data.icon, 256, 125);
-
-      const lines = data.shortName.split("\n");
+      // 아이콘 원
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.25)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
       ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = "rgba(0,0,0,0.65)";
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetY = 4;
+      ctx.beginPath(); ctx.arc(W / 2, 168, 96, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = 8; ctx.strokeStyle = shadeColor(bgHex, 40);
+      ctx.beginPath(); ctx.arc(W / 2, 168, 96, 0, Math.PI * 2); ctx.stroke();
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "112px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+      ctx.fillText(data.icon, W / 2, 176);
+
+      // 이름
+      const lines = data.shortName.split("\n");
+      ctx.fillStyle = "#1f2633";
+      const fam = "'Jua', 'Noto Sans KR', sans-serif";
       if (lines.length === 1) {
-        const fontSize = data.shortName.length >= 5 ? 74 : 84;
-        ctx.font = `700 ${fontSize}px 'Jua', 'Noto Sans KR', sans-serif`;
-        ctx.fillText(lines[0], 256, 280);
+        fitFont(ctx, lines[0], W - 70, 104, fam);
+        ctx.fillText(lines[0], W / 2, 430);
       } else {
-        ctx.font = "700 72px 'Jua', 'Noto Sans KR', sans-serif";
-        ctx.fillText(lines[0], 256, 248);
-        ctx.fillText(lines[1], 256, 326);
+        const sz = Math.min(fitFont(ctx, lines[0], W - 70, 86, fam), fitFont(ctx, lines[1], W - 70, 86, fam));
+        ctx.font = `${sz}px ${fam}`;
+        ctx.fillText(lines[0], W / 2, 392);
+        ctx.fillText(lines[1], W / 2, 478);
       }
-      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
 
-      ctx.fillStyle = "rgba(15, 23, 42, 0.58)";
-      roundRect(ctx, 116, 386, 280, 78, 39);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.45)";
-      ctx.lineWidth = 4;
-      ctx.stroke();
+      // 가격 알약
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
+      ctx.fillStyle = dark;
+      roundRect(ctx, 116, 574, 280, 104, 52); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `64px ${fam}`;
+      ctx.fillText(`${data.price}만`, W / 2, 630);
 
-      ctx.fillStyle = "#ffe082";
-      ctx.font = "700 46px 'Jua', 'Noto Sans KR', sans-serif";
-      ctx.fillText(`${data.price}만`, 256, 427);
+      // 가장자리 얇은 선
+      ctx.strokeStyle = "rgba(31,38,51,0.10)"; ctx.lineWidth = 6;
+      roundRect(ctx, 6, 6, W - 12, H - 12, 28); ctx.stroke();
 
       const tex = new THREE.CanvasTexture(c);
       tex.anisotropy = maxAniso;
@@ -874,44 +979,51 @@
     }
 
     function createCornerTexture(corner) {
+      const S = 768;
       const c = document.createElement("canvas");
-      c.width = 512; c.height = 512;
+      c.width = S; c.height = S;
       const ctx = c.getContext("2d");
 
-      ctx.fillStyle = corner.bg;
-      ctx.fillRect(0, 0, 512, 512);
+      const bg = ctx.createLinearGradient(0, 0, S, S);
+      bg.addColorStop(0, shadeColor(corner.accent, 40));
+      bg.addColorStop(1, corner.accent);
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, S, S);
+      // 줄무늬
+      ctx.save();
+      ctx.globalAlpha = 0.10; ctx.fillStyle = "#ffffff";
+      for (let k = -S; k < S * 2; k += 64) { ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k + 32, 0); ctx.lineTo(k + 32 - S, S); ctx.lineTo(k - S, S); ctx.fill(); }
+      ctx.restore();
 
-      const g = ctx.createRadialGradient(256, 256, 30, 256, 256, 340);
-      g.addColorStop(0, "#ffffff");
-      g.addColorStop(1, corner.bg);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 512, 512);
-
-      ctx.strokeStyle = corner.accent;
-      ctx.lineWidth = 22;
-      ctx.strokeRect(18, 18, 476, 476);
+      // 가운데 흰 판
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.25)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+      ctx.fillStyle = "#fffdf6";
+      roundRect(ctx, 54, 54, S - 108, S - 108, 64); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = corner.bg; ctx.lineWidth = 10;
+      roundRect(ctx, 76, 76, S - 152, S - 152, 50); ctx.stroke();
 
       ctx.save();
-      ctx.translate(256, 256);
+      ctx.translate(S / 2, S / 2);
       ctx.rotate(-Math.PI / 4);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      ctx.font = "116px sans-serif";
-      ctx.fillText(corner.icon, 0, -82);
+      ctx.font = "150px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+      ctx.fillText(corner.icon, 0, -120);
 
       ctx.fillStyle = corner.accent;
-      ctx.font = "700 84px 'Jua', 'Noto Sans KR', sans-serif";
-      ctx.fillText(corner.title, 0, 36);
+      fitFont(ctx, corner.title, 440, 128, "'Jua', 'Noto Sans KR', sans-serif");
+      ctx.fillText(corner.title, 0, 50);
 
-      ctx.fillStyle = "#334155";
-      ctx.font = "700 38px 'Noto Sans KR', sans-serif";
-      ctx.fillText(corner.sub, 0, 112);
+      ctx.fillStyle = "#475569";
+      ctx.font = "56px 'Jua', 'Noto Sans KR', sans-serif";
+      ctx.fillText(corner.sub, 0, 160);
 
       if (corner.type === "start") {
-        ctx.fillStyle = "rgba(255,143,0,0.22)";
-        ctx.font = "900 110px sans-serif";
-        ctx.fillText("◀", -155, -10);
+        ctx.fillStyle = "rgba(255,143,0,0.25)";
+        ctx.font = "900 150px sans-serif";
+        ctx.fillText("◀", -250, -10);
       }
       ctx.restore();
 
@@ -924,25 +1036,28 @@
       const c = document.createElement("canvas");
       c.width = 256; c.height = 256;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#ffffff";
+      const g = ctx.createRadialGradient(128, 110, 20, 128, 128, 190);
+      g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#eef1f6");
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.lineWidth = 14;
-      ctx.strokeRect(7, 7, 242, 242);
 
       const pips = {
         1: [[128,128]],
-        2: [[68,68],[188,188]],
-        3: [[68,68],[128,128],[188,188]],
-        4: [[68,68],[188,68],[68,188],[188,188]],
-        5: [[68,68],[188,68],[128,128],[68,188],[188,188]],
-        6: [[68,62],[188,62],[68,128],[188,128],[68,194],[188,194]]
+        2: [[72,72],[184,184]],
+        3: [[72,72],[128,128],[184,184]],
+        4: [[72,72],[184,72],[72,184],[184,184]],
+        5: [[72,72],[184,72],[128,128],[72,184],[184,184]],
+        6: [[72,66],[184,66],[72,128],[184,128],[72,190],[184,190]]
       };
-      ctx.fillStyle = num === 1 ? "#ef4444" : "#1e293b";
       pips[num].forEach(([x, y]) => {
-        ctx.beginPath();
-        ctx.arc(x, y, num === 1 ? 34 : 24, 0, Math.PI * 2);
-        ctx.fill();
+        const r = num === 1 ? 36 : 23;
+        const pg = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
+        pg.addColorStop(0, num === 1 ? "#ff6b6b" : "#3a4458");
+        pg.addColorStop(1, num === 1 ? "#c81e1e" : "#111827");
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, r + 1.5, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
       });
       const tex = new THREE.CanvasTexture(c);
       tex.anisotropy = maxAniso;
@@ -967,14 +1082,72 @@
       return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
     }
 
+    // 안개와 배경색은 r128에서 색 변환 뒤에 섞여요. 그래서 화면 색(sRGB) 그대로 넣어요.
+    function displayColor(hex) { return new THREE.Color(hex).convertLinearToSRGB(); }
+
+    // 반짝이는 반사광을 위한 "사진 스튜디오" 환경맵 (파일 없이 코드로 만듦)
+    function createStudioEnvironment() {
+      const env = new THREE.Scene();
+      const skyGeo = new THREE.SphereGeometry(50, 32, 16);
+      const cols = [];
+      const top = new THREE.Color(0x9fd2ff), hor = new THREE.Color(0xf4fbff), gnd = new THREE.Color(0x7fa860);
+      const p = skyGeo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i) / 50;
+        const c = y > 0 ? hor.clone().lerp(top, Math.pow(y, 0.6)) : hor.clone().lerp(gnd, Math.min(1, -y * 3));
+        cols.push(c.r, c.g, c.b);
+      }
+      skyGeo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+      env.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+      // 부드러운 큰 조명판 (해 쪽 + 반대쪽)
+      const panel = (w, h, color, intensity, x, y, z) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+        m.material.color.multiplyScalar(intensity);
+        m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m);
+      };
+      panel(30, 18, 0xfff4e0, 5, 24, 34, 16);
+      panel(26, 12, 0xdfefff, 1.6, -30, 18, -20);
+      panel(60, 8, 0xffffff, 1.2, 0, 8, -44);
+      const pm = new THREE.PMREMGenerator(renderer);
+      const rt = pm.fromScene(env, 0.03);
+      pm.dispose();
+      return rt.texture;
+    }
+
+    // 하늘: 위는 파랗고 지평선은 밝은 그라데이션 + 해무리 (톤매핑 없이 그대로 그림)
+    function createSkyDome() {
+      const mat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+        uniforms: {
+          top: { value: displayColor(0x3f9be0) },
+          mid: { value: displayColor(0x9fd6f5) },
+          hor: { value: displayColor(0xe9f7ff) },
+          sunDir: { value: new THREE.Vector3(14, 30, 9).normalize() }
+        },
+        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 hor; uniform vec3 sunDir; varying vec3 vDir;
+          void main(){
+            float h = clamp(vDir.y, 0.0, 1.0);
+            vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, h));
+            c = mix(c, top, smoothstep(0.18, 0.75, h));
+            float s = max(dot(normalize(vDir), sunDir), 0.0);
+            c += vec3(1.0, 0.93, 0.8) * (pow(s, 24.0) * 0.35 + pow(s, 400.0) * 0.6);
+            gl_FragColor = vec4(c, 1.0);
+          }`
+      });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), mat);
+      dome.renderOrder = -10;
+      dome.frustumCulled = false;
+      return dome;
+    }
+
     function initThree() {
       const container = document.getElementById("canvas-container");
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x2d501d);
-      scene.fog = new THREE.FogExp2(0x28471a, 0.011);
+      scene.background = new THREE.Color(0xbfe6f7);
 
       const aspect = window.innerHeight ? window.innerWidth / window.innerHeight : 1;
-      camera = new THREE.PerspectiveCamera(29, aspect, 0.5, 160);
+      camera = new THREE.PerspectiveCamera(29, aspect, 0.5, 220);
       camera.position.copy(currentCamPos);
       camera.lookAt(currentCamLook);
 
@@ -989,32 +1162,36 @@
       renderer.shadowMap.enabled = true;
       renderer.localClippingEnabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.LinearToneMapping;
+      renderer.toneMappingExposure = 0.85;
       maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
       container.appendChild(renderer.domElement);
 
-      const hemi = new THREE.HemisphereLight(0xdff4ff, 0x3b5c28, 0.85);
+      scene.environment = createStudioEnvironment();
+
+      const hemi = new THREE.HemisphereLight(0xeaf6ff, 0x6b8f4a, 0.3);
       hemi.position.set(0, 30, 0);
       scene.add(hemi);
 
-      const sun = new THREE.DirectionalLight(0xfff3d6, 1.25);
-      sun.position.set(16, 28, 12);
+      const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
+      sun.position.set(14, 30, 9);
       sun.castShadow = true;
       sun.shadow.mapSize.width = 2048;
       sun.shadow.mapSize.height = 2048;
-      sun.shadow.camera.near = 5;
-      sun.shadow.camera.far = 75;
-      const d = 16;
+      sun.shadow.camera.near = 8;
+      sun.shadow.camera.far = 70;
+      const d = 15;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
       sun.shadow.camera.bottom = -d;
-      sun.shadow.bias = -0.0005;
+      sun.shadow.bias = -0.0004;
+      sun.shadow.normalBias = 0.02;
       scene.add(sun);
 
-      const fill = new THREE.DirectionalLight(0x90caf9, 0.35);
-      fill.position.set(-18, 14, -14);
+      const fill = new THREE.DirectionalLight(0xb9dcff, 0.45);
+      fill.position.set(-18, 12, -10);
       scene.add(fill);
 
       buildEnvironmentAndBoard();
@@ -1037,27 +1214,50 @@
     function buildEnvironmentAndBoard() {
       const grassMat = new THREE.MeshStandardMaterial({
         map: createGrassTexture(),
-        roughness: 0.92,
-        metalness: 0.0
+        roughness: 0.95,
+        metalness: 0.0,
+        envMapIntensity: 0.6,
+        vertexColors: true
       });
-      const grass = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), grassMat);
+      // 보드 주변은 밝고 멀어질수록 살짝 진해지는 잔디 (무대 조명 느낌)
+      const grassGeo = new THREE.PlaneGeometry(320, 320, 64, 64);
+      {
+        const gp = grassGeo.attributes.position, gc = [];
+        const nearC = new THREE.Color(0xe6efd6), farC = new THREE.Color(0xa3bf8c);
+        for (let i = 0; i < gp.count; i++) {
+          const dist = Math.hypot(gp.getX(i), gp.getY(i));
+          const c = nearC.clone().lerp(farC, THREE.MathUtils.smoothstep(dist, 10, 48));
+          gc.push(c.r, c.g, c.b);
+        }
+        grassGeo.setAttribute("color", new THREE.Float32BufferAttribute(gc, 3));
+      }
+      const grass = new THREE.Mesh(grassGeo, grassMat);
       grass.rotation.x = -Math.PI / 2;
       grass.position.y = -0.9;
       grass.receiveShadow = true;
       scene.add(grass);
 
+      const softShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(SIDE_CENTER_LEN + CORNER_SIZE + 6.5, SIDE_CENTER_LEN + CORNER_SIZE + 6.5),
+        new THREE.MeshBasicMaterial({ color: 0x1d3a10, alphaMap: createSoftShadowTexture(), transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false })
+      );
+      softShadow.rotation.x = -Math.PI / 2;
+      softShadow.position.y = -0.885;
+      scene.add(softShadow);
+
       const outerSize = SIDE_CENTER_LEN + CORNER_SIZE + 0.9;
       const innerSize = SIDE_CENTER_LEN - CORNER_SIZE - 0.15;
       const woodMat = new THREE.MeshStandardMaterial({
         map: createWoodTexture(),
-        roughness: 0.65,
-        metalness: 0.05
+        roughness: 0.38,
+        metalness: 0.0
       });
       const stoneMat = new THREE.MeshStandardMaterial({
-        color: 0x5c6b73,
-        roughness: 0.78,
-        metalness: 0.08
+        color: 0xd9d2c3,
+        roughness: 0.7,
+        metalness: 0.0
       });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.25, metalness: 0.85 });
 
       const beamW = (outerSize - innerSize) / 2;
       const beamMid = (outerSize + innerSize) / 4;
@@ -1068,11 +1268,18 @@
         [beamW, 0.92, innerSize, beamMid, -0.46, 0]
       ];
       frameConfigs.forEach(([w, h, d, x, y, z]) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), woodMat);
+        const m = new THREE.Mesh(roundedBoxGeometry(w, h, d, 0.16, 3), woodMat);
         m.position.set(x, y, z);
         m.castShadow = true;
         m.receiveShadow = true;
         scene.add(m);
+      });
+      // 보드 둘레의 금색 띠
+      [[outerSize - 0.05, 0, beamMid + beamW / 2 - 0.004, 0], [outerSize - 0.05, 0, -(beamMid + beamW / 2 - 0.004), 0],
+       [outerSize - 0.05, beamMid + beamW / 2 - 0.004, 0, Math.PI / 2], [outerSize - 0.05, -(beamMid + beamW / 2 - 0.004), 0, Math.PI / 2]
+      ].forEach(([len, x, z, ry]) => {
+        const t = new THREE.Mesh(roundedBoxGeometry(len, 0.07, 0.03, 0.012, 2), trimMat);
+        t.position.set(x, -0.16, z); t.rotation.y = ry; scene.add(t);
       });
 
       const rimThickness = 0.22;
@@ -1084,7 +1291,7 @@
         [rimThickness, rimH, innerSize, -rimOffset, -0.48, 0],
         [rimThickness, rimH, innerSize, rimOffset, -0.48, 0]
       ].forEach(([w, h, d, x, y, z]) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
+        const m = new THREE.Mesh(roundedBoxGeometry(w, h, d, 0.06, 2), stoneMat);
         m.position.set(x, y, z);
         m.receiveShadow = true;
         scene.add(m);
@@ -1104,7 +1311,7 @@
       pondFloor.receiveShadow = true;
       scene.add(pondFloor);
 
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.85 });
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x8a9aa3, roughness: 0.8, flatShading: true });
       [[-3.2, -2.8, 0.35], [3.4, -2.4, 0.28], [-2.9, 3.1, 0.32], [2.7, 3.3, 0.4], [-3.6, -2.2, 0.2]].forEach(([rx, rz, rs]) => {
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), rockMat);
         rock.position.set(rx, -0.72, rz);
@@ -1142,18 +1349,19 @@
 
       const waterGeo = new THREE.PlaneGeometry(pondSize, pondSize, 16, 16);
       const waterMat = new THREE.MeshStandardMaterial({
-        color: 0x26a69a,
+        color: 0x3fc1d9,
         transparent: true,
-        opacity: 0.46,
-        roughness: 0.14,
-        metalness: 0.22
+        opacity: 0.5,
+        roughness: 0.06,
+        metalness: 0.1,
+        envMapIntensity: 1.4
       });
       waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.rotation.x = -Math.PI / 2;
       waterMesh.position.y = -0.28;
       scene.add(waterMesh);
 
-      const padMat = new THREE.MeshStandardMaterial({ color: 0x4caf50, roughness: 0.55 });
+      const padMat = new THREE.MeshStandardMaterial({ color: 0x5cbf4f, roughness: 0.4 });
       const padSpots = [
         [-2.8, -2.5, 0.58, 0.4], [-2.1, -3.1, 0.38, 1.8],
         [2.9, -2.9, 0.52, 2.5], [3.1, 2.6, 0.62, 0.9],
@@ -1178,12 +1386,12 @@
 
     function buildCashStacks(cx, cz, rotY) {
       const group = new THREE.Group();
-      const billMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, roughness: 0.5 });
-      const bandMat = new THREE.MeshStandardMaterial({ color: 0x1e88e5, roughness: 0.4 });
+      const billMat = new THREE.MeshStandardMaterial({ color: 0x9ed9a6, roughness: 0.6 });
+      const bandMat = new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.3, metalness: 0.6 });
       for (let row = 0; row < 3; row++) {
         for (let col = 0; col < 2; col++) {
           const stackH = 0.28 + Math.random() * 0.35;
-          const bill = new THREE.Mesh(new THREE.BoxGeometry(0.95, stackH, 0.5), billMat);
+          const bill = new THREE.Mesh(roundedBoxGeometry(0.95, stackH, 0.5, 0.04, 2), billMat);
           bill.position.set((col - 0.5) * 1.05, stackH / 2 - 0.9, (row - 1) * 0.58);
           bill.castShadow = true;
           bill.receiveShadow = true;
@@ -1247,23 +1455,24 @@
           const [cStart, cEnd] = GROUP_COLORS[data.group];
           const localIdx = (i % 7) - 1;
           const blended = lerpColorHex(cStart, cEnd, localIdx / 5);
-          sideColor = lerpColorHex(blended, 0x000000, 0.25);
+          sideColor = lerpColorHex(blended, 0x000000, 0.12);
           topTex = createPropertyTexture(data, hexToCss(blended));
         }
 
         const topMat = new THREE.MeshStandardMaterial({
           map: topTex,
-          roughness: 0.24,
-          metalness: 0.06
+          roughness: 0.5,
+          metalness: 0.0,
+          envMapIntensity: 0.3
         });
         const edgeMat = new THREE.MeshStandardMaterial({
           color: sideColor,
-          roughness: 0.32,
-          metalness: 0.08
+          roughness: 0.3,
+          metalness: 0.0
         });
 
         const mats = [edgeMat, edgeMat, topMat, sideMatWhite, edgeMat, edgeMat];
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, TILE_H, d), mats);
+        const mesh = new THREE.Mesh(roundedBoxGeometry(w, TILE_H, d, 0.09, 3), mats);
         mesh.position.set(x, TILE_H / 2, z);
         mesh.rotation.y = rotY;
         mesh.castShadow = true;
@@ -1294,7 +1503,7 @@
 
           const fRing = new THREE.Mesh(
             new THREE.RingGeometry(0.55, 0.72, 24),
-            new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+            new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide, toneMapped: false })
           );
           fRing.rotation.x = -Math.PI / 2;
           fRing.position.set(x, TILE_H + 0.03, z);
@@ -1316,7 +1525,8 @@
       return new THREE.MeshStandardMaterial(p);
     }
     function addBox(g, w, h, d, mat, x, y, z, ry = 0) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      const bevel = Math.min(w, h, d) >= 0.12 ? Math.min(0.03, Math.min(w, h, d) * 0.12) : 0;
+      const m = new THREE.Mesh(bevel ? roundedBoxGeometry(w, h, d, bevel, 1) : new THREE.BoxGeometry(w, h, d), mat);
       m.position.set(x, y, z); m.rotation.y = ry;
       m.castShadow = true; m.receiveShadow = true;
       g.add(m); return m;
@@ -1407,8 +1617,8 @@
     // ---------- 플레이어 말 (귀여운 캐릭터 + 아바타 배지) ----------
     function createPlayerToken(colorHex, avatar) {
       const g = new THREE.Group();
-      const col = M(colorHex, { r: 0.28, m: 0.1 });
-      const white = M(0xffffff, { r: 0.3 });
+      const col = new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.35, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12 });
+      const white = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.15 });
       const black = M(0x1b1b1b, { r: 0.2 });
       const pink = M(0xff8fa3, { r: 0.5 });
 
@@ -1943,18 +2153,14 @@
     // ---------- 배경: 하늘, 나무, 구름, 언덕 ----------
     const clouds = [];
     function buildScenery() {
-      const c = document.createElement("canvas");
-      c.width = 4; c.height = 256;
-      const x = c.getContext("2d");
-      const gr = x.createLinearGradient(0, 0, 0, 256);
-      gr.addColorStop(0, "#5fb4ee"); gr.addColorStop(0.6, "#a9dcf7"); gr.addColorStop(1, "#e6f6ff");
-      x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
-      scene.background = new THREE.CanvasTexture(c);
-      scene.fog = new THREE.Fog(0xcfeaf2, 60, 140);
+      scene.background = displayColor(0xe9f7ff);
+      scene.add(createSkyDome());
+      scene.fog = new THREE.Fog(displayColor(0xdff1ea), 55, 150);
 
-      const trunk = M(0x7a5236, { r: 0.9 });
-      const greens = [M(0x3f8f3a, { r: 0.85 }), M(0x5aa845, { r: 0.85 }), M(0x2f7a45, { r: 0.85 }), M(0x7cba4a, { r: 0.85 })];
-      const blossom = M(0xffb7c5, { r: 0.8 });
+      const trunk = M(0x8a5a3a, { r: 0.9 });
+      const leafM = col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.75, flatShading: true, envMapIntensity: 0.5 });
+      const greens = [leafM(0x3f9a4a), leafM(0x66b84a), leafM(0x2f8550), leafM(0x8cc84f)];
+      const blossom = leafM(0xffb3c7);
       const coneG = new THREE.ConeGeometry(0.75, 1.5, 7);
       const ballG = new THREE.IcosahedronGeometry(0.85, 1);
       const trunkG = new THREE.CylinderGeometry(0.12, 0.16, 0.8, 7);
@@ -1983,18 +2189,18 @@
         placed++;
       }
 
-      const hillM = M(0x5d9b3b, { r: 0.95 });
+      const hillM = new THREE.MeshStandardMaterial({ color: 0x86bd5c, roughness: 0.95, flatShading: true });
       [[-38, -30, 14], [-20, -44, 12], [10, -46, 16], [-46, 4, 13], [34, -36, 11]].forEach(([hx, hz, r]) => {
-        const h = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 12), hillM);
+        const h = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), hillM);
         h.position.set(hx, -0.9 - r * 0.72, hz);
         scene.add(h);
       });
 
-      const cloudM = M(0xffffff, { r: 1, e: 0xffffff, ei: 0.35 });
+      const cloudM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xdfeefa, emissiveIntensity: 0.55, flatShading: true });
       for (let i = 0; i < 7; i++) {
         const cl = new THREE.Group();
         for (let k = 0; k < 5; k++) {
-          const s = new THREE.Mesh(new THREE.SphereGeometry(0.9 + Math.random() * 0.7, 12, 10), cloudM);
+          const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 + Math.random() * 0.7, 1), cloudM);
           s.position.set(k * 1.1 - 2.2, Math.random() * 0.5, (Math.random() - 0.5) * 0.8);
           s.scale.y = 0.65;
           cl.add(s);
@@ -2017,7 +2223,7 @@
 
       turnMarker = new THREE.Mesh(
         new THREE.RingGeometry(0.42, 0.56, 32),
-        new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, toneMapped: false })
       );
       turnMarker.rotation.x = -Math.PI / 2;
       turnMarker.visible = false;
@@ -2061,11 +2267,11 @@
         };
 
         const faceMats = [3, 4, 1, 6, 2, 5].map(n => new THREE.MeshStandardMaterial({
-          map: createDiceTexture(n), roughness: 0.2
+          map: createDiceTexture(n), roughness: 0.18, envMapIntensity: 1.2
         }));
 
         values.forEach((val, idx) => {
-          const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15), faceMats);
+          const mesh = new THREE.Mesh(roundedBoxGeometry(1.15, 1.15, 1.15, 0.2, 4), faceMats);
           mesh.position.set(idx === 0 ? -1.1 : 1.1, 4.5, 0);
           mesh.castShadow = true;
           scene.add(mesh);

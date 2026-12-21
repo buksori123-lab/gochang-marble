@@ -72,6 +72,11 @@
 - 건물 공사가 끝나면 `material.clippingPlanes = []`로 설정합니다. `null`로 두면 three r128이 매 프레임 오류를 내며 화면이 멈춥니다.
 - 창 크기가 0이면 카메라 값이 NaN이 됩니다. `onResize`가 이 경우를 막고 있습니다.
 - 애니메이션은 화면의 그리기 주기(requestAnimationFrame)에 맞춰 돌아갑니다. 화면이 숨겨지면 `flushAnimations()`가 0.25초마다 남은 애니메이션을 바로 끝냅니다. 새 애니메이션을 만들 때는 `tween()`을 쓰거나 `pendingHops`처럼 강제로 끝낼 수 있게 만드세요. 그러지 않으면 화면이 꺼졌을 때 차례가 멈춥니다.
+- **색 관리**: 3번 구역 맨 앞에서 `THREE.Color`의 `setHex`/`setStyle`/`getHex`를 바꿔, 코드에 적은 16진수 색을 화면 색(sRGB)으로 해석합니다. 렌더러는 `sRGBEncoding` + `LinearToneMapping`(노출 0.85)이고, `CanvasTexture`도 자동으로 sRGB가 됩니다.
+  - 안개(`scene.fog`)와 배경색은 r128에서 색 변환 뒤에 섞이므로 `displayColor(hex)`로 넣으세요.
+  - UI처럼 색을 그대로 보여야 하는 표시(링, 마커)는 `toneMapped: false`를 주세요.
+- 반사광은 `createStudioEnvironment()`가 만든 환경맵(`scene.environment`)에서 옵니다. 너무 번쩍이면 그 재질의 `envMapIntensity`를 낮추세요.
+- 상자는 `roundedBoxGeometry(w, h, d, 반지름)`로 모서리를 둥글게 만듭니다. 면마다 UV가 그대로라 재질 배열을 그대로 쓸 수 있습니다. `addBox`도 0.12보다 두꺼운 상자는 자동으로 살짝 둥글게 합니다.
 - 학생 이름은 innerHTML에 들어갑니다. 그래서 반드시 `cleanName()`을 거쳐야 합니다 (특수문자 제거, 6글자 제한).
 - 선생님이 이름을 부를 때는 `callName()`을 씁니다. 받침이 있으면 "아", 없으면 "야"를 붙입니다 (민준아, 지우야).
 
@@ -161,6 +166,7 @@ python -m http.server 8765
 3. 온라인 방: 선생님이 QR로 방을 열고, 학생을 2·3·4명씩 랜덤 배정. 학생은 각자 기기로 플레이
 4. Firebase 연결: 익명 로그인, 싱가포르 데이터베이스, 보안 규칙, 승인 도메인, 깃허브 페이지
 5. 자리 비움과 화면 꺼짐에도 멈추지 않게 함: 대신 진행, 화면 복귀 시 맞추기, 오류 시 자동 복구
+6. 그래픽 고급화: sRGB 색 관리, 환경맵 반사, 둥근 칸·주사위·건물, 새 칸 카드 디자인(비율 맞춤), 그라데이션 하늘, 보드 그림자, 금색 테두리, 유광 플라스틱 말
 
 ## 남은 일과 아이디어
 
