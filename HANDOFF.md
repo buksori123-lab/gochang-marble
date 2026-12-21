@@ -133,7 +133,10 @@ npx @gltf-transform/cli quantize /tmp/w.glb models/gochang.glb   # 4MB → 2.7MB
   - [x] 2. 후처리 (블룸, 색 보정)
   - [x] 4. 흔들리는 풀·보리, 물 잔물결
   - [x] 3a. 코드로 만든 표면 결 (다운로드 없이)
-  - [ ] 3b. 사진 같은 질감(PBR): 돌·나무·기와·흙·모래 (CC0 사이트가 막혀 있으면 Blender로 구워서), 고급에서만 받기
+  - [x] 3b. 사진 결 (CC0 Poly Haven 사진 6장 → `textures/detail_a.jpg`·`detail_b.jpg`, 흑백 결을 채널 3개에 묶음, 550KB, 고급에서만 받기)
+    - 모델에 UV가 없어서 월드 좌표 삼면 투영(triplanar)으로 붙여요. 색은 원래 팔레트를 유지하고 결의 밝기·울퉁불퉁함만 더해요.
+    - 재질별 설정은 index.html `DETAIL_PHOTO` (채널, 반복 크기, 색 세기, 울퉁불퉁 세기). 울퉁불퉁함은 옆 점을 직접 읽어 구해요(화면 미분은 2x2 칸으로 깨짐).
+    - 다시 만들기: Poly Haven 1k Diffuse (rock_surface, fine_grained_wood, bark_brown_02 / reed_roof_04, coast_sand_01, brown_mud) → 밝기만, 큰 얼룩 빼기, 대비 맞추기 → JPG(subsampling 0, 채널 섞임 방지)
   - [x] 5. 명소 고해상도 모델 `models/gochang_hq.glb` (선운사, 고창읍성, 고인돌, 운곡습지, 상하농원), 고급에서만 불러오기
     - 만들기: `bl/bin/python blender/build_models.py --hq` → weld → quantize (일반 모델과 같은 방법). `HQ` 플래그가 켜지면 원·구가 더 매끈해지고, 둥근 수키와 줄과 막새(`roof_end_tiles`), 단청 무늬, 풍경, 삼층 석탑, 성 안 소나무·깃발, 풀포기, 갈대·연꽃, 양·꽃밭이 더해짐.
     - 게임: `loadHQModels`(고급을 고를 때만 받음), `useHQModels(on)`가 `MODELS`의 명소 모델을 바꾸고 다 지은 명소를 다시 그림. 원래 모델은 `MODELS_BASE`.

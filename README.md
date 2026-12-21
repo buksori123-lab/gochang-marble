@@ -95,4 +95,6 @@
 - `firebase-config.js`: 온라인 방에 쓰는 Firebase 설정입니다. 비어 있으면 한 기기 모드만 사용합니다.
 - `models/gochang.glb`: Blender로 만든 건물·랜드마크·나무·말 캐릭터·원시인·인어 등 3D 모델입니다. 가장 늦은 주자가 한 바퀴 돌 때마다 봄·여름·가을·겨울로 풍경이 바뀝니다. 없으면 기본 모델로 나옵니다.
 - `blender/build_models.py`: 위 모델을 만드는 Blender 스크립트입니다.
+- `models/gochang_hq.glb`: 고급(실사) 모드에서만 받는 고해상도 명소·말 모델입니다.
+- `textures/detail_*.jpg`: 고급 모드에서 돌·나무·초가·모래에 입히는 사진 결입니다. Poly Haven(polyhaven.com)의 CC0 텍스처로 만들었습니다.
 - `lib/GLTFLoader.js`: 3D 모델 파일을 읽는 three.js 도구입니다.

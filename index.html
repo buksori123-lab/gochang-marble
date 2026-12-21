@@ -1385,7 +1385,7 @@
       applyWaterLook(level === "high");
       if (level === "high") loadHQModels();
       useHQModels(level === "high");
-      if (level === "high") enableDetail();
+      if (level === "high") { enableDetail(); loadDetailTextures(); }
       U_DETAIL.value = level === "high" ? 1 : 0;
       if (level === "high") {
         if (!gfx.composer) buildComposer();
@@ -1555,6 +1555,29 @@
       ROPE: [8, 8, 8, 0.15, 0.05], SAND: [2, 2, 2, 0.14, 0.06], MUD: [2, 2, 2, 0.2, 0.08], PLAZA: [1.5, 1.5, 1.5, 0.14, 0.04],
       RIM: [2.5, 2.5, 2.5, 0.18, 0.06]
     };
+    // 사진 결 (CC0, Poly Haven): [텍스처, 채널, 한 번 반복되는 크기, 색 세기, 울퉁불퉁 세기]
+    // textures/detail_a.jpg = 바위 · 나뭇결 · 나무껍질, detail_b.jpg = 초가 · 모래 · 진흙
+    const DETAIL_PHOTO = {
+      STONE: [0, 0, 3, 0.3, 0.1], STONE_DARK: [0, 0, 3, 0.26, 0.15], CAPSTONE: [0, 0, 3.5, 0.28, 0.5], RIM: [0, 0, 4, 0.16, 0.08],
+      WOOD: [0, 1, 1.5, 0.2, 0.15], DARKWOOD: [0, 1, 1.5, 0.2, 0.15], PILLAR: [0, 1, 1.4, 0.16, 0.1], LATTICE: [0, 1, 1.4, 0.14, 0.08],
+      BARK: [0, 2, 1.2, 0.28, 0.5], THATCH: [1, 0, 1.2, 0.24, 0.3], HAY: [1, 0, 1.2, 0.2, 0.25],
+      SAND: [1, 1, 4, 0.18, 0.1], MUD: [1, 2, 4, 0.22, 0.15]
+    };
+    const U_DTEX_ON = { value: 0 };
+    const DETAIL_MAPS = [{ value: null }, { value: null }];
+    let detailTexLoading = false;
+    function loadDetailTextures() {
+      if (detailTexLoading) return;
+      detailTexLoading = true;
+      const loader = new THREE.TextureLoader();
+      let left = 2;
+      ["textures/detail_a.jpg", "textures/detail_b.jpg"].forEach((url, i) => loader.load(url, t => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        DETAIL_MAPS[i].value = t;
+        if (--left === 0) U_DTEX_ON.value = 1;
+      }, undefined, () => console.warn("사진 결을 불러오지 못했어요", url)));
+    }
 
     PATCH_FNS.detail = function (sh) {
       const D = this.userData.detail;
@@ -1562,15 +1585,30 @@
       sh.uniforms.uDFreq = { value: new THREE.Vector3(D[0], D[1], D[2]) };
       sh.uniforms.uDStr = { value: D[3] };
       sh.uniforms.uDBump = { value: D[4] };
-      sh.vertexShader = "varying vec3 vDPos;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      const P = this.userData.detailPhoto;
+      if (!DETAIL_MAPS[0].value) DETAIL_MAPS.forEach(u => { if (!u.value) u.value = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); u.value.needsUpdate = true; });
+      sh.uniforms.uDTexOn = P ? U_DTEX_ON : { value: 0 };
+      sh.uniforms.uDMap = DETAIL_MAPS[P ? P[0] : 0];
+      sh.uniforms.uDCh = { value: new THREE.Vector4(P && P[1] === 0 ? 1 : 0, P && P[1] === 1 ? 1 : 0, P && P[1] === 2 ? 1 : 0, 0) };
+      sh.uniforms.uDPh = { value: new THREE.Vector3(P ? 1 / P[2] : 1, P ? P[3] : 0, P ? P[4] : 0) };
+      sh.vertexShader = "varying vec3 vDPos; varying vec3 vDNrm;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
         {
           vec4 dwp = vec4(transformed, 1.0);
+          vec3 dwn = objectNormal;
           #ifdef USE_INSTANCING
             dwp = instanceMatrix * dwp;
+            dwn = mat3(instanceMatrix) * dwn;
           #endif
           vDPos = (modelMatrix * dwp).xyz;
+          vDNrm = normalize(mat3(modelMatrix) * dwn);
         }`);
-      sh.fragmentShader = `varying vec3 vDPos; uniform float uDetail; uniform vec3 uDFreq; uniform float uDStr; uniform float uDBump;
+      sh.fragmentShader = `varying vec3 vDPos; varying vec3 vDNrm; uniform float uDetail; uniform vec3 uDFreq; uniform float uDStr; uniform float uDBump;
+        uniform float uDTexOn; uniform sampler2D uDMap; uniform vec4 uDCh; uniform vec3 uDPh;
+        float dPhoto(vec3 p, vec3 n) {
+          vec3 w = pow(abs(normalize(n)), vec3(4.0)); w /= (w.x + w.y + w.z);
+          p *= uDPh.x;
+          return dot(texture2D(uDMap, p.zy), uDCh) * w.x + dot(texture2D(uDMap, p.xz), uDCh) * w.y + dot(texture2D(uDMap, p.xy), uDCh) * w.z;
+        }
         float dHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float dNoise(vec3 x) {
           vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -1581,16 +1619,32 @@
         ` + sh.fragmentShader
         .replace("#include <color_fragment>", `#include <color_fragment>
           float dn = dFbm(vDPos * uDFreq);
-          diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * dn, uDetail * uDStr * 2.0);`)
+          float dStr = uDStr, dBump = uDBump;
+          float dPh = 0.5;
+          if (uDTexOn > 0.5) { dPh = dPhoto(vDPos, vDNrm); dn = mix(dn, dPh, 0.85); dStr = uDPh.y; dBump = uDPh.z; }
+          diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * dn, uDetail * dStr * 2.0);`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
           roughnessFactor = clamp(roughnessFactor + (dn - 0.5) * 0.35 * uDetail, 0.03, 1.0);`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          if (uDTexOn > 0.5 && uDetail > 0.0) {
+            // 사진 결의 기울기를 옆 점을 직접 읽어 구해요 (화면 미분은 2x2 칸으로 깨져 보여요)
+            float e = 2.0 / (512.0 * uDPh.x);
+            float dFade = 1.0;
+            #if __VERSION__ >= 300
+              float pw = length(fwidth(vDPos));
+              e = max(e, pw);
+              dFade = clamp(1.5 - pw * 512.0 * uDPh.x / 3.0, 0.25, 1.0);
+            #endif
+            vec3 g = vec3(dPhoto(vDPos + vec3(e, 0, 0), vDNrm), dPhoto(vDPos + vec3(0, e, 0), vDNrm), dPhoto(vDPos + vec3(0, 0, e), vDNrm)) - dPh;
+            vec3 gv = (viewMatrix * vec4(g, 0.0)).xyz;
+            normal = normalize(normal - (gv - dot(gv, normal) * normal) * dBump * 8.0 * dFade);
+          }
           #if __VERSION__ >= 300
-          if (uDetail > 0.0) {
+          else if (uDetail > 0.0) {
             vec3 sp = -vViewPosition, vSx = dFdx(sp), vSy = dFdy(sp);
             vec3 R1 = cross(vSy, normal), R2 = cross(normal, vSx);
             float fDet = dot(vSx, R1);
-            vec2 dH = vec2(dFdx(dn), dFdy(dn)) * uDBump * uDetail;
+            vec2 dH = vec2(dFdx(dn), dFdy(dn)) * dBump * uDetail;
             vec3 gr = sign(fDet) * (dH.x * R1 + dH.y * R2);
             normal = normalize(abs(fDet) * normal - gr);
           }
@@ -1600,6 +1654,8 @@
       const D = DETAIL_TABLE[key || mat.name];
       if (!D || !mat.isMeshStandardMaterial || mat.userData.detail) return;
       mat.userData.detail = D.slice();
+      const P = DETAIL_PHOTO[key || mat.name];
+      if (P) mat.userData.detailPhoto = P.slice();
       addPatch(mat, "detail");
     }
     function enableDetail() {
