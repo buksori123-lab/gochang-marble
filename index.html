@@ -1383,6 +1383,8 @@
       if (level === "high" && scene) buildGrassField();
       updateGrassVisibility();
       applyWaterLook(level === "high");
+      if (level === "high") loadHQModels();
+      useHQModels(level === "high");
       if (level === "high") enableDetail();
       U_DETAIL.value = level === "high" ? 1 : 0;
       if (level === "high") {
@@ -2316,21 +2318,52 @@
     // 불러오기 전이나 실패했을 때는 아래의 코드 모델을 그대로 써요.
     const MODELS = {};
     let modelsReady = false;
+    function prepModel(o) {
+      o.traverse(m => {
+        if (!m.isMesh) return;
+        m.castShadow = true; m.receiveShadow = true;
+        (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => {
+          mt.envMapIntensity = mt.name === "GLASS" || mt.name === "GOLD" || mt.name === "WATER" ? 1.2 : 0.6;
+          if (mt.name === "GLASS" || mt.name === "WATER") { mt.transparent = mt.name === "WATER"; mt.opacity = 0.9; }
+        });
+      });
+    }
+    // 고급 모드: 명소 고해상도 모델 (models/gochang_hq.glb)을 고급을 고를 때만 받아요
+    const hqState = { loaded: false, loading: false, models: {} };
+    const MODELS_BASE = {};
+    function loadHQModels() {
+      if (hqState.loaded || hqState.loading || !THREE.GLTFLoader) return;
+      hqState.loading = true;
+      new THREE.GLTFLoader().load("models/gochang_hq.glb", gltf => {
+        gltf.scene.children.slice().forEach(o => { prepModel(o); hqState.models[o.name] = o; });
+        hqState.loaded = true; hqState.loading = false;
+        if (gfx.level === "high") useHQModels(true);
+      }, undefined, err => { hqState.loading = false; console.warn("고해상도 모델을 불러오지 못했어요", err); });
+    }
+    function useHQModels(on) {
+      if (!hqState.loaded || !modelsReady) return;
+      let changed = false;
+      Object.keys(hqState.models).forEach(n => {
+        if (!MODELS_BASE[n]) MODELS_BASE[n] = MODELS[n];
+        const want = on ? hqState.models[n] : MODELS_BASE[n];
+        if (want && MODELS[n] !== want) { MODELS[n] = want; changed = true; }
+      });
+      if (!changed) return;
+      if (on) enableDetail();
+      Object.keys(buildingGroups).forEach(k => {
+        const g = buildingGroups[k];
+        if (g.userData.stage === 4 && LANDMARK_MODELS[k]) updateTileBuilding(+k, 4, g.userData.color);
+      });
+    }
     function loadModels() {
       if (!THREE.GLTFLoader) return;
       new THREE.GLTFLoader().load("models/gochang.glb", gltf => {
         gltf.scene.children.slice().forEach(o => {
-          o.traverse(m => {
-            if (!m.isMesh) return;
-            m.castShadow = true; m.receiveShadow = true;
-            (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => {
-              mt.envMapIntensity = mt.name === "GLASS" || mt.name === "GOLD" || mt.name === "WATER" ? 1.2 : 0.6;
-              if (mt.name === "GLASS" || mt.name === "WATER") { mt.transparent = mt.name === "WATER"; mt.opacity = 0.9; }
-            });
-          });
+          prepModel(o);
           MODELS[o.name] = o;
         });
         modelsReady = true;
+        if (hqState.loaded) Object.keys(hqState.models).forEach(n => { MODELS_BASE[n] = MODELS[n]; if (gfx.level === "high") MODELS[n] = hqState.models[n]; });
         // 이미 지어진 건물과 나무를 새 모델로 바꿔요
         Object.keys(buildingGroups).forEach(k => {
           const g = buildingGroups[k];

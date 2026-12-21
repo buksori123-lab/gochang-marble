@@ -14,8 +14,9 @@ import bpy, bmesh, math, os, random, sys
 from mathutils import Vector, Matrix, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "models", "gochang.glb")
 FAST = "--fast" in sys.argv  # AO 굽기를 건너뜀 (모양만 빨리 볼 때)
+HQ = "--hq" in sys.argv      # 고급(실사) 모드용 명소 고해상도 모델 → models/gochang_hq.glb
+OUT = os.path.join(HERE, "..", "models", "gochang_hq.glb" if HQ else "gochang.glb")
 random.seed(7)
 
 # ---------------------------------------------------------------- 기본 도구
@@ -109,6 +110,8 @@ def box(w, h, d, x=0, y=0, z=0, bevel=0.0, seg=2, ry=0.0, step=0.14):
     return bm
 
 def cyl(rt, rb, h, x=0, y=0, z=0, seg=16, caps=True, bevel=0.0):
+    if HQ and seg >= 8:
+        seg = min(64, seg * 2)
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=caps, cap_tris=False, segments=seg, radius1=rb, radius2=rt, depth=h)
     if bevel > 0:
@@ -119,7 +122,7 @@ def cyl(rt, rb, h, x=0, y=0, z=0, seg=16, caps=True, bevel=0.0):
 
 def sphere(r, x=0, y=0, z=0, sub=2, sx=1, sy=1, sz=1, rough_amt=0.0, nscale=3.0, seed=0.0):
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
+    bmesh.ops.create_icosphere(bm, subdivisions=sub + (1 if HQ and sub >= 2 else 0), radius=r)
     for v in bm.verts:
         if rough_amt:
             n = noise.noise(v.co * nscale + Vector((seed, seed * 1.7, seed * 2.3)))
@@ -140,28 +143,60 @@ def transform(bm, rx=0, ry=0, rz=0, about=(0, 0, 0)):
     return bm
 
 # ---------------------------------------------------------------- 한옥 기와지붕
+def roof_h(L, D, H, gx, gz, lift, ripples, tile_pitch, tiles=True):
+    """지붕 위 한 점의 높이."""
+    ridge = max(0.0, (L - D) / 2)
+    sx = max(0.0, abs(gx) - ridge) / (D / 2)     # 옆(합각) 방향 거리
+    sz = abs(gz) / (D / 2)                        # 앞뒤 방향 거리
+    t = max(0.0, 1 - max(sx, sz))                  # 1=용마루, 0=처마
+    h = H * (t ** 1.7)                             # 오목하게 처진 곡선
+    ex = min(1.0, abs(gx) / (L / 2)); ez = min(1.0, abs(gz) / (D / 2))
+    h += lift * (ex ** 3 * ez ** 3) ** 0.5 * 1.6     # 네 귀퉁이가 하늘로 솟음 (추녀)
+    h += lift * 0.35 * (max(ex, ez) ** 4) * (1 - t)  # 처마선 전체가 살짝 휨
+    if tiles:
+        # 기와 골: 물이 흐르는 방향과 수직으로 줄무늬. 고급은 둥근 수키와가 줄지어 솟은 모양
+        along = gx if sz >= sx else gz
+        w = abs(math.sin(along / tile_pitch * math.pi))
+        if HQ:
+            w = w ** 0.3
+        h += ripples * (w - 0.5) * (0.4 + 0.6 * (1 - t)) * (1.6 if HQ else 1.0)
+    return h
+
+def roof_end_tiles(A, L, D, H, x, y, z, lift, tile_pitch, m):
+    """처마 끝의 둥근 막새 기와 (고급 모델)."""
+    for side in (-1, 1):
+        n = int(L / tile_pitch)
+        for k in range(n):
+            gx = -L / 2 + (k + 0.5) * L / n
+            gz = side * D / 2
+            h = roof_h(L, D, H, gx, gz * 0.995, lift, 0, tile_pitch, tiles=False)
+            d = cyl(tile_pitch * 0.22, tile_pitch * 0.22, 0.01, 0, -0.005, 0, seg=8)
+            transform(d, rx=math.pi / 2)
+            bmesh.ops.translate(d, vec=G(x + gx, y + h - 0.012, z + gz + side * 0.004), verts=d.verts)
+            A.add(d, m)
+        n = int(D / tile_pitch)
+        for k in range(n):
+            gz = -D / 2 + (k + 0.5) * D / n
+            gx = side * L / 2
+            h = roof_h(L, D, H, gx * 0.995, gz, lift, 0, tile_pitch, tiles=False)
+            d = cyl(tile_pitch * 0.22, tile_pitch * 0.22, 0.01, 0, -0.005, 0, seg=8)
+            transform(d, rz=math.pi / 2)
+            bmesh.ops.translate(d, vec=G(x + gx + side * 0.004, y + h - 0.012, z + gz), verts=d.verts)
+            A.add(d, m)
+
 def hanok_roof(L, D, H, x=0, y=0, z=0, lift=0.09, thick=0.035, ripples=0.012, tile_pitch=0.07):
     """우진각 지붕에 처마 끝이 살짝 들리고 기와 골이 있는 지붕.
     L=가로, D=깊이, H=높이, (x, y, z)=처마 아래 가운데."""
-    nu, nv = max(24, int(L / 0.025)), max(12, int(D / 0.025))
+    step = 0.012 if HQ else 0.025
+    nu, nv = max(24, int(L / step)), max(12, int(D / step))
     bm = bmesh.new()
     grid = []
-    ridge = max(0.0, (L - D) / 2)
     for j in range(nv + 1):
         row = []
         for i in range(nu + 1):
             gx = -L / 2 + L * i / nu
             gz = -D / 2 + D * j / nv
-            sx = max(0.0, abs(gx) - ridge) / (D / 2)     # 옆(합각) 방향 거리
-            sz = abs(gz) / (D / 2)                        # 앞뒤 방향 거리
-            t = max(0.0, 1 - max(sx, sz))                  # 1=용마루, 0=처마
-            h = H * (t ** 1.7)                             # 오목하게 처진 곡선
-            ex = abs(gx) / (L / 2); ez = abs(gz) / (D / 2)
-            h += lift * (ex ** 3 * ez ** 3) ** 0.5 * 1.6     # 네 귀퉁이가 하늘로 솟음 (추녀)
-            h += lift * 0.35 * (max(ex, ez) ** 4) * (1 - t)  # 처마선 전체가 살짝 휨
-            # 기와 골: 물이 흐르는 방향과 수직으로 줄무늬
-            along = gx if sz >= sx else gz
-            h += ripples * (abs(math.sin(along / tile_pitch * math.pi)) - 0.5) * (0.4 + 0.6 * (1 - t))
+            h = roof_h(L, D, H, gx, gz, lift, ripples, tile_pitch)
             row.append(bm.verts.new(G(x + gx, y + h, z + gz)))
         grid.append(row)
     for j in range(nv):
@@ -391,7 +426,7 @@ def build_eupseong():
     def wall(x0, z0, x1, z1, h=0.38, t=0.16):
         length = math.hypot(x1 - x0, z1 - z0)
         ang = math.atan2(z1 - z0, x1 - x0)
-        rows = 6
+        rows = 9 if HQ else 6
         for r in range(rows):
             sh = h / rows
             off = (r % 2) * 0.05
@@ -446,6 +481,17 @@ def build_eupseong():
     for bx, bz in ((-0.4, -0.05), (0.38, 0.0), (-0.2, -0.15)):
         A.add(sphere(0.1, bx, 0.15, bz, sub=2, rough_amt=0.3, nscale=8, seed=bx), LEAF_DARK(), smooth=True)
         A.add(cyl(0.015, 0.02, 0.1, bx, 0.05, bz, seg=6), WOOD())
+    if HQ:
+        roof_end_tiles(A, 0.74, 0.5, 0.16, 0, y0 + 0.24, 0.24, 0.06, 0.07, ROOF_TILE())
+        # 성 안 소나무
+        for bx, bz, hh in ((-0.3, -0.2, 0.3), (0.28, -0.22, 0.26), (0.05, -0.18, 0.22)):
+            A.add(cyl(0.01, 0.014, hh * 0.5, bx, 0.05, bz, seg=6), mat("BARK", 0x6e4a33, 0.9))
+            for k in range(3):
+                A.add(cyl(0.0, 0.08 - k * 0.018, 0.1, bx, 0.05 + hh * 0.35 + k * 0.06, bz, seg=10), mat("PINE", 0x2f7d45, 0.85), smooth=True)
+        # 성벽 위 깃발 줄
+        for k, (fx, fz) in enumerate(((-0.52, -0.1), (0.52, -0.1), (-0.25, -0.34), (0.25, -0.34))):
+            A.add(cyl(0.004, 0.004, 0.22, fx, 0.48, fz, seg=6), WOOD())
+            A.add(box(0.07, 0.05, 0.004, fx + 0.035, 0.67, fz), mat("FLAG_R", 0xc0392b, 0.6) if k % 2 else mat("FLAG_B", 0x2a5fa8, 0.6))
     return A.build()
 
 # ---------------------------------------------------------------- 26 고인돌
@@ -480,6 +526,21 @@ def build_dolmen():
         a = random.random() * math.pi * 2; d = 0.45 + random.random() * 0.12
         A.add(sphere(0.012, math.cos(a) * d, 0.08, math.sin(a) * d * 0.75, sub=1),
               mat("FLOWER_Y", 0xffe066, 0.6) if k % 2 else mat("FLOWER_W", 0xffffff, 0.6), smooth=True)
+    if HQ:
+        for k in range(90):  # 풀포기
+            a = random.random() * math.pi * 2; d = 0.3 + random.random() * 0.28
+            px, pz = math.cos(a) * d, math.sin(a) * d * 0.72
+            for j in range(3):
+                bl = cyl(0.0, 0.006, 0.05 + random.random() * 0.04, px + random.uniform(-0.01, 0.01), 0.06, pz + random.uniform(-0.01, 0.01), seg=4, caps=False)
+                transform(bl, rx=random.uniform(-0.4, 0.4), rz=random.uniform(-0.4, 0.4), about=(px, 0.06, pz))
+                A.add(bl, mat("GRASS_TUFT", 0x5e9a3a, 0.9))
+        for k in range(14):
+            a = random.random() * math.pi * 2; d = 0.4 + random.random() * 0.15
+            A.add(rock(0.02 + random.random() * 0.02, math.cos(a) * d, 0.06, math.sin(a) * d * 0.75, sy=0.6, seed=k + 20), STONE(), smooth=True)
+        for k in range(16):
+            a = random.random() * math.pi * 2; d = 0.42 + random.random() * 0.14
+            A.add(sphere(0.011, math.cos(a) * d, 0.09, math.sin(a) * d * 0.72, sub=1),
+                  mat("FLOWER_P", 0xd98ad9, 0.6) if k % 2 else mat("FLOWER_Y", 0xffe066, 0.6), smooth=True)
     return A.build()
 
 # ---------------------------------------------------------------- 25 선운사 (대웅전)
@@ -529,6 +590,41 @@ def build_seonunsa():
             a = random.random() * math.pi * 2; e = random.random() * 1.2 - 0.3
             A.add(sphere(0.02, bx + math.cos(a) * math.cos(e) * 0.11, 0.28 + math.sin(e) * 0.12, bz + math.sin(a) * math.cos(e) * 0.11, sub=1),
                   mat("CAMELLIA", 0xd92e3a, 0.5), smooth=True)
+    if HQ:
+        ry = y0 + Hc + 0.075
+        roof_end_tiles(A, 1.24, 0.82, 0.3, 0, ry, -0.04, 0.1, 0.07, ROOF_TILE())
+        # 단청 무늬: 창방 앞뒤에 빨강·초록·파랑·노랑 반복
+        cols = [0xc0392b, 0x2f8f6a, 0x2a5fa8, 0xf1c40f]
+        n = 24
+        for side in (-1, 1):
+            for k in range(n):
+                px = -(W + 0.06) / 2 + (k + 0.5) * (W + 0.06) / n
+                A.add(box((W + 0.06) / n * 0.55, 0.024, 0.004, px, y0 + Hc + 0.025, -0.04 + side * ((D + 0.06) / 2 + 0.002)),
+                      mat("DC_%d" % (k % 4), cols[k % 4], 0.55))
+        # 네 귀퉁이 풍경(작은 종)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                cx, cz = sx * 1.24 / 2 * 0.97, -0.04 + sz * 0.82 / 2 * 0.97
+                hy = ry + roof_h(1.24, 0.82, 0.3, sx * 0.6, sz * 0.4, 0.1, 0, 0.07, tiles=False)
+                A.add(cyl(0.002, 0.002, 0.05, cx, hy - 0.05, cz, seg=4), DARK())
+                A.add(cyl(0.006, 0.014, 0.03, cx, hy - 0.08, cz, seg=12), mat("BRONZE", 0x9a7b3c, 0.35, 0.9), smooth=True)
+        # 삼층 석탑
+        px, pz, py = -0.3, 0.33, 0.1
+        A.add(box(0.11, 0.03, 0.11, px, py + 0.015, pz, bevel=0.004), STONE())
+        A.add(box(0.09, 0.02, 0.09, px, py + 0.04, pz, bevel=0.003), STONE())
+        yy = py + 0.05
+        for k, sz_ in enumerate((0.06, 0.05, 0.042)):
+            bh = 0.05 - k * 0.008
+            A.add(box(sz_, bh, sz_, px, yy + bh / 2, pz, bevel=0.002), STONE())
+            yy += bh
+            A.add(box(sz_ + 0.05, 0.012, sz_ + 0.05, px, yy + 0.006, pz, bevel=0.004), STONE_DARK())
+            A.add(box(sz_ + 0.03, 0.01, sz_ + 0.03, px, yy + 0.017, pz, bevel=0.003), STONE_DARK())
+            yy += 0.022
+        A.add(cyl(0.004, 0.004, 0.05, px, yy, pz, seg=6), STONE_DARK())
+        A.add(sphere(0.01, px, yy + 0.035, pz, sub=1), STONE_DARK(), smooth=True)
+        # 기단 돌 줄눈
+        for k in range(13):
+            A.add(box(0.004, 0.09, 0.004, -0.54 + k * 0.09, 0.05, 0.38 + 0.001), STONE_DARK())
     return A.build()
 
 # ---------------------------------------------------------------- 24 운곡습지
@@ -588,6 +684,27 @@ def build_ungok():
             A.add(box(0.02, 0.15, 0.02, tx + sx * 0.12, 0.48, tz + sz * 0.12, step=0), DARKWOOD())
     for k in range(4):  # 사다리
         A.add(box(0.07, 0.012, 0.012, tx, 0.07 + k * 0.08, tz + 0.15, step=0), DARKWOOD())
+    if HQ:
+        for k in range(130):
+            a = random.random() * math.pi * 2
+            d = 0.38 + random.random() * 0.16
+            px = -0.12 + math.cos(a) * d; pz = 0.04 + math.sin(a) * d * 0.78
+            if abs(px) > 0.57 or abs(pz) > 0.43:
+                continue
+            h = 0.1 + random.random() * 0.16
+            bl = cyl(0.0, 0.005, h, px, 0.02, pz, seg=4, caps=False)
+            transform(bl, rx=random.uniform(-0.3, 0.3), rz=random.uniform(-0.3, 0.3), about=(px, 0.02, pz))
+            A.add(bl, REED())
+            if k % 4 == 0:
+                A.add(sphere(0.01, px, 0.02 + h, pz, sub=1, sy=2.4), mat("REED_TOP", 0xc9a86a, 0.8), smooth=True)
+        for k in range(8):
+            a = random.random() * math.pi * 2; d = random.random() * 0.3
+            lx, lz = -0.12 + math.cos(a) * d, 0.04 + math.sin(a) * d * 0.7
+            A.add(cyl(0.03, 0.03, 0.005, lx, 0.051, lz, seg=14), mat("LOTUS", 0x5cbf4f, 0.5))
+            if k % 3 == 0:
+                for j in range(5):
+                    pa = j / 5 * math.pi * 2
+                    A.add(sphere(0.011, lx + math.cos(pa) * 0.008, 0.07, lz + math.sin(pa) * 0.008, sub=1, sx=0.6, sy=1.4), mat("LOTUS_F", 0xff9ec4, 0.5), smooth=True)
     # 백로
     hx, hz = -0.3, -0.05
     A.add(sphere(0.045, hx, 0.15, hz, sub=2, sx=1.5, sy=0.9), WHITE(), smooth=True)
@@ -666,6 +783,27 @@ def build_sangha():
     for lx in (-0.05, 0.05):
         for lz in (-0.025, 0.025):
             A.add(box(0.015, 0.06, 0.015, cx + lx, 0.07, cz + lz, step=0), WHITE())
+    if HQ:
+        # 양 두 마리 (복슬복슬한 털)
+        for qx, qz in ((-0.02, 0.27), (0.05, 0.31)):
+            for k in range(9):
+                a = k / 9 * math.pi * 2
+                A.add(sphere(0.025, qx + math.cos(a) * 0.03, 0.12 + (k % 2) * 0.012, qz + math.sin(a) * 0.016, sub=1), mat("WOOL", 0xf7f2e6, 0.95), smooth=True)
+            A.add(sphere(0.03, qx, 0.125, qz, sub=2, sx=1.4), mat("WOOL", 0xf7f2e6, 0.95), smooth=True)
+            A.add(sphere(0.017, qx + 0.05, 0.14, qz, sub=1, sx=1.2), DARK(), smooth=True)
+            for lx in (-0.025, 0.025):
+                for lz in (-0.012, 0.012):
+                    A.add(box(0.008, 0.05, 0.008, qx + lx, 0.075, qz + lz, step=0), DARK())
+        # 건초 더미 더
+        for hx, hz in ((-0.5, 0.12), (-0.44, 0.06), (-0.47, 0.09)):
+            hb = cyl(0.05, 0.05, 0.08, 0, -0.04, 0, seg=18, bevel=0.008); transform(hb, rx=math.pi / 2, ry=0.5)
+            bmesh.ops.translate(hb, vec=G(hx, 0.09 if hz != 0.09 else 0.18, hz), verts=hb.verts)
+            A.add(hb, HAY(), smooth=True)
+        # 울타리 앞 꽃밭
+        for k in range(26):
+            fx = -0.52 + k * 0.04
+            A.add(cyl(0.002, 0.002, 0.04, fx, 0.04, 0.43, seg=4), mat("STEM", 0x4f8a30, 0.8))
+            A.add(sphere(0.011, fx, 0.085, 0.43, sub=1), [mat("FLOWER_Y", 0xffe066, 0.6), mat("FLOWER_P", 0xd98ad9, 0.6), mat("FLOWER_R", 0xe8505b, 0.6)][k % 3], smooth=True)
     return A.build()
 
 # ---------------------------------------------------------------- 나무
@@ -1102,11 +1240,14 @@ def bake_ao(objs):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    objs = [build_house(), build_office(), build_hotel(), build_tower(),
-            build_eupseong(), build_dolmen(), build_seonunsa(), build_ungok(), build_sangha()]
-    objs += build_trees()
-    objs += [build_fox(), build_dolphin(), build_chick(), build_frog(), build_caveman(), build_mermaid()]
-    objs += build_shells() + build_park_props() + build_wetland_props()
+    if HQ:
+        objs = [build_eupseong(), build_dolmen(), build_seonunsa(), build_ungok(), build_sangha()]
+    else:
+        objs = [build_house(), build_office(), build_hotel(), build_tower(),
+                build_eupseong(), build_dolmen(), build_seonunsa(), build_ungok(), build_sangha()]
+        objs += build_trees()
+        objs += [build_fox(), build_dolphin(), build_chick(), build_frog(), build_caveman(), build_mermaid()]
+        objs += build_shells() + build_park_props() + build_wetland_props()
     # 서로 겹쳐 그늘이 지지 않도록 굽는 동안 멀리 떨어뜨려 둠
     for i, o in enumerate(objs):
         o.location.x = i * 6
