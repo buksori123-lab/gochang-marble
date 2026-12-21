@@ -1361,11 +1361,113 @@
       }
       sceneryTrees.forEach(t => { if (!t.userData.near) t.visible = level !== "low"; });
       if (seasonFx) seasonFx.geo.setDrawRange(0, level === "low" ? 250 : seasonFx.N);
+      if (level === "high" && scene) buildGrassField();
+      if (grassField) grassField.blades.visible = grassField.stalks.visible = level === "high";
       if (level === "high") {
         if (!gfx.composer) buildComposer();
         else { gfx.composer.setPixelRatio(renderer.getPixelRatio()); gfx.composer.setSize(window.innerWidth, window.innerHeight); }
       }
       updateGfxMenu();
+    }
+    // =========================================================================
+    // 고급 모드: 바람에 흔들리는 풀잎과 보리 (인스턴싱)
+    // =========================================================================
+    const WIND_U = { uTime: { value: 0 } };
+    let grassField = null;
+    function bladeGeometry() {
+      const pos = [], col = [], nrm = [], idx = [], segs = 3;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs, w = 0.03 * (1 - t * 0.85), bend = t * t * 0.08;
+        pos.push(-w, t, bend, w, t, bend);
+        const c = 0.78 + 0.22 * t;
+        col.push(c, c, c, c, c, c);
+        nrm.push(0, 1, 0, 0, 1, 0); // 땅처럼 위를 향하게 해서 부드럽게 빛 받기
+      }
+      for (let i = 0; i < segs; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+      g.setIndex(idx);
+      return g;
+    }
+    function windMaterial(hex, strength) {
+      const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85, vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.4 });
+      m.onBeforeCompile = sh => {
+        sh.uniforms.uTime = WIND_U.uTime;
+        sh.vertexShader = "uniform float uTime;\n" + sh.vertexShader.replace("#include <project_vertex>", `
+          vec4 mvPosition = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          float hh = position.y * position.y;
+          float gust = sin(uTime * 1.6 + mvPosition.x * 0.22 + mvPosition.z * 0.18) * 0.6 + sin(uTime * 3.3 + mvPosition.x * 1.1 - mvPosition.z * 0.7) * 0.25;
+          mvPosition.x += (0.1 + gust) * ${strength.toFixed(3)} * hh;
+          mvPosition.z -= (0.05 + gust) * ${(strength * 0.6).toFixed(3)} * hh;
+          mvPosition = modelViewMatrix * mvPosition;
+          gl_Position = projectionMatrix * mvPosition;`);
+      };
+      return m;
+    }
+    function buildGrassField() {
+      if (grassField) return grassField;
+      const geo = bladeGeometry();
+      const dummy = new THREE.Object3D(), tint = new THREE.Color();
+      const boardHalf = (SIDE_CENTER_LEN + CORNER_SIZE) / 2 + 1.4;
+      // 들판 풀
+      const N = 60000;
+      const grassM = windMaterial(0x86c15a, 0.12);
+      seasonColor(grassM.color, [0x95cf66, 0x79b552, 0xd0aa58, 0xe4e9e8]);
+      const blades = new THREE.InstancedMesh(geo, grassM, N);
+      let n = 0, guard = 0;
+      while (n < N && guard++ < N * 6) {
+        const r = Math.sqrt(Math.random()) * 30, a = Math.random() * Math.PI * 2;
+        const x = Math.cos(a) * r + 4, z = Math.sin(a) * r + 4;
+        if (Math.abs(x) < boardHalf && Math.abs(z) < boardHalf) continue;
+        if (awayDist(x, z) > WORLD.coastAt - 3.5) continue;
+        if (Math.hypot(x - WORLD.wetland.x, z - WORLD.wetland.y) < 7.2) continue;
+        if (Math.hypot(x - WORLD.park.x, z - WORLD.park.y) < 6.8) continue;
+        if (WORLD.fields.some(([fx, fz, w, d]) => Math.abs(x - fx) < w / 2 + 0.6 && Math.abs(z - fz) < d / 2 + 0.6)) continue;
+        dummy.position.set(x, -0.9, z);
+        dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+        const h = 0.12 + Math.random() * 0.16;
+        dummy.scale.set(1 + Math.random() * 0.7, h, 1);
+        dummy.updateMatrix();
+        blades.setMatrixAt(n, dummy.matrix);
+        tint.setScalar(0.9 + Math.random() * 0.2);
+        blades.setColorAt(n, tint);
+        n++;
+      }
+      blades.count = n;
+      blades.receiveShadow = true;
+      blades.frustumCulled = false;
+      scene.add(blades);
+      // 보리밭 이삭
+      const fieldM = windMaterial(0x8fcb5a, 0.22);
+      seasonColor(fieldM.color, [0x8fcb5a, 0xd6ad48, 0xf2efe6, 0xd5dbdc]);
+      const perArea = 55;
+      const total = WORLD.fields.reduce((s, [, , w, d]) => s + Math.round(w * d * perArea), 0);
+      const stalks = new THREE.InstancedMesh(geo, fieldM, total);
+      let k = 0;
+      WORLD.fields.forEach(([fx, fz, w, d, rot]) => {
+        const cnt = Math.round(w * d * perArea), c = Math.cos(rot), s = Math.sin(rot);
+        for (let i = 0; i < cnt; i++) {
+          const u = (Math.random() - 0.5) * (w - 0.2), v = (Math.random() - 0.5) * (d - 0.2);
+          dummy.position.set(fx + u * c + v * s, -0.8, fz - u * s + v * c);
+          dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+          dummy.scale.set(0.8 + Math.random() * 0.4, 0.42 + Math.random() * 0.18, 1);
+          dummy.updateMatrix();
+          stalks.setMatrixAt(k, dummy.matrix);
+          tint.setScalar(0.85 + Math.random() * 0.25);
+          stalks.setColorAt(k, tint);
+          k++;
+        }
+      });
+      stalks.receiveShadow = true;
+      stalks.frustumCulled = false;
+      scene.add(stalks);
+      grassField = { blades, stalks };
+      return grassField;
     }
     function renderFrame() {
       if (gfx.level === "high" && gfx.composer) gfx.composer.render();
@@ -3246,6 +3348,7 @@
       animateWorld(dt, elapsed);
       updateSeasonVisuals(dt);
       tickGfxProbe();
+      WIND_U.uTime.value = elapsed;
       // 말 캐릭터가 제자리에서 살짝 숨쉬듯 흔들림
       playerTokens.forEach((tok, i) => {
         const body = tok && tok.userData.body;
