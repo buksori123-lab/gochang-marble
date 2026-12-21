@@ -1187,6 +1187,7 @@
       if (announce) { seasonState.settle = 8; showSeasonBanner(s); }
       else { seasonState.snap = true; seasonState.settle = 0.1; }
       if (sceneryFlowers) sceneryFlowers.visible = s !== 3;
+      updateGrassVisibility();
       const el = document.getElementById("hud-season");
       if (el) el.textContent = SEASONS[s].icon + " " + SEASONS[s].name;
     }
@@ -1380,7 +1381,7 @@
       sceneryTrees.forEach(t => { if (!t.userData.near) t.visible = level !== "low"; });
       if (seasonFx) seasonFx.geo.setDrawRange(0, level === "low" ? 250 : seasonFx.N);
       if (level === "high" && scene) buildGrassField();
-      if (grassField) grassField.blades.visible = grassField.stalks.visible = level === "high";
+      updateGrassVisibility();
       applyWaterLook(level === "high");
       if (level === "high") enableDetail();
       U_DETAIL.value = level === "high" ? 1 : 0;
@@ -1612,6 +1613,11 @@
       };
       scene.traverse(visit);
       Object.values(MODELS).forEach(m => m.traverse(visit));
+    }
+    // 겨울에는 풀잎이 눈에 덮여 안 보여요
+    function updateGrassVisibility() {
+      if (!grassField) return;
+      grassField.blades.visible = grassField.stalks.visible = gfx.level === "high" && seasonState.cur !== 3;
     }
     function renderFrame() {
       if (gfx.level === "high" && gfx.composer) gfx.composer.render();

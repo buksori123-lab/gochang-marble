@@ -125,11 +125,15 @@ npx @gltf-transform/cli quantize /tmp/w.glb models/gochang.glb   # 4MB → 2.7MB
   - 주의: 컴포저의 렌더 타깃을 `sRGBEncoding`으로 만들어 화면과 똑같이 그림 (하늘·안개 색이 화면 기준이라서). 감마 보정 패스는 넣지 않음.
   - 바람에 흔들리는 풀잎 60,000개와 보리 이삭 (`buildGrassField`, `windMaterial`, `WIND_U`). 계절 색도 따라감.
   - 물 잔물결 노멀맵 (`createWaterNormalTexture`, `registerWater`, `applyWaterLook`): 보드 연못, 바다, 습지.
+  - 표면 결 (`DETAIL_TABLE`, `PATCH_FNS.detail`, `enableDetail`): 재질 이름(STONE, WOOD, ROOF_TILE …)으로 찾아 월드 좌표 노이즈로 얼룩·거칠기·약한 울퉁불퉁함을 넣음. UV가 없어도 됨. 코드 재질은 `userData.detailKey`로 지정.
+  - 재질 셰이더 패치는 `addPatch(mat, 이름)`으로 겹쳐 씀 (`PATCH_FNS`, `runPatches`, `customProgramCacheKey`). 건물 재질을 복사하면 `reapplyPatches`로 다시 붙임 (r128은 `onBeforeCompile`을 복사하지 않음).
+  - 겨울에는 풀잎을 숨김 (`updateGrassVisibility`).
 - 실사 모드 남은 순서:
   - [x] 1. 그래픽 설정 + 느린 기기 자동 감지
   - [x] 2. 후처리 (블룸, 색 보정)
   - [x] 4. 흔들리는 풀·보리, 물 잔물결
-  - [ ] 3. 사진 같은 질감(PBR): 돌·나무·기와·흙·모래 (CC0 사이트가 막혀 있으면 Blender로 구워서), 고급에서만 받기
+  - [x] 3a. 코드로 만든 표면 결 (다운로드 없이)
+  - [ ] 3b. 사진 같은 질감(PBR): 돌·나무·기와·흙·모래 (CC0 사이트가 막혀 있으면 Blender로 구워서), 고급에서만 받기
   - [ ] 5. 명소 고해상도 모델 `models/gochang_hq.glb` (선운사, 고창읍성, 고인돌, 운곡습지, 상하농원), 고급에서만 불러오기
   - [ ] 6. 말 캐릭터 반실사
   - [ ] SSAO(구석 음영)는 무거워서 보류
