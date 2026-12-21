@@ -334,6 +334,7 @@
     <div id="turn-banner" class="fixed top-1/3 left-1/2 z-20 pointer-events-none flex items-center gap-3 px-8 py-3 rounded-3xl bg-slate-900/85 border-2 border-amber-300/70 shadow-2xl opacity-0"></div>
 
     <!-- Event Toast Banner -->
+    <div id="net-status" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-red-500/90 text-white font-jua text-sm px-4 py-1.5 rounded-full shadow-lg">📶 연결이 끊겼어요. 다시 연결하는 중…</div>
     <div id="toast-container" class="fixed bottom-24 sm:bottom-28 left-1/2 -translate-x-1/2 z-30 pointer-events-none w-[90%] max-w-md flex flex-col items-center gap-2"></div>
 
     <!-- Bottom Center Roll Control -->
@@ -978,6 +979,11 @@
       camera.lookAt(currentCamLook);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      // 휴대폰이 그래픽 메모리를 회수하면 화면이 멈춰요. 온라인 방이면 새로 고쳐서 같은 방으로 돌아가요.
+      renderer.domElement.addEventListener("webglcontextlost", e => {
+        e.preventDefault();
+        if (typeof online !== "undefined" && online.on) reloadSafe();
+      });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = true;
@@ -1653,6 +1659,25 @@
     function tween(duration, fn) {
       return new Promise(resolve => tweens.push({ t: 0, duration, fn, resolve }));
     }
+    // 화면이 꺼지거나 다른 앱으로 가면 브라우저가 그림 그리기를 멈춰요.
+    // 그때는 애니메이션을 바로 끝내서 게임 진행이 멈추지 않게 해요.
+    const pendingHops = new Set();
+    function flushAnimations() {
+      for (let i = tweens.length - 1; i >= 0; i--) {
+        const tw = tweens[i];
+        tweens.splice(i, 1);
+        try { tw.fn(1); } catch (e) { console.error(e); }
+        tw.resolve();
+      }
+      pendingHops.forEach(f => f());
+      if (typeof teacher !== "undefined" && teacher && teacher.target) {
+        teacher.group.position.copy(teacher.target);
+        teacher.target = null;
+        const cb = teacher.onArrive; teacher.onArrive = null;
+        if (cb) cb();
+      }
+    }
+    setInterval(() => { if (document.hidden) flushAnimations(); }, 250);
     const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
     const puffs = [];
@@ -2405,6 +2430,9 @@
     }
 
     function openModal(html, sheet = false) {
+      if (online.on && online.proxy) {
+        html = `<div class="text-center text-sky-300 font-jua text-sm mb-2">💤 자리를 비운 친구 대신 자동으로 골라요</div>` + html;
+      }
       document.getElementById("action-modal-content").innerHTML = html;
       const m = document.getElementById("action-modal");
       m.classList.remove("hidden");
@@ -2419,9 +2447,18 @@
 
     document.getElementById("btn-roll").addEventListener("click", async () => {
       if (gameState.busy || gameState.over) return;
-      if (online.on && gameState.currentIdx !== online.myIdx) return;
+      if (online.on) {
+        if (gameState.currentIdx !== online.myIdx) return;
+        const px = presence.proxy;
+        if (px && px.seq === gameState.seq && px.by !== online.me) return; // 친구가 대신 진행 중
+        online.acting = true;
+        presence.lastActivity = Date.now();
+      }
+      await startTurn();
+    });
+
+    async function startTurn() {
       const p = gameState.players[gameState.currentIdx];
-      if (online.on) online.acting = true;
       gameState.busy = true;
       updateHUD();
 
@@ -2437,7 +2474,7 @@
       }
 
       await executeDiceRoll(p);
-    });
+    }
 
     async function executeDiceRoll(p, isPrisonEscapeTry = false) {
       const d1 = 1 + Math.floor(Math.random() * 6);
@@ -2518,17 +2555,28 @@
 
     function animateHop(p, from, to, height = 1.25, duration = 210) {
       return new Promise(resolve => {
-        sfx.hop();
         const tok = playerTokens[p.id];
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          pendingHops.delete(finish);
+          tok.position.set(to.x, from.y, to.z);
+          resolve();
+        };
+        if (document.hidden) return finish();
+        pendingHops.add(finish);
+        sfx.hop();
         const start = performance.now();
         function step(now) {
+          if (done) return;
           const t = Math.min((now - start) / duration, 1);
           const x = from.x + (to.x - from.x) * t;
           const z = from.z + (to.z - from.z) * t;
           const y = from.y + Math.sin(t * Math.PI) * height;
           tok.position.set(x, y, z);
           if (t < 1) requestAnimationFrame(step);
-          else resolve();
+          else finish();
         }
         requestAnimationFrame(step);
       });
@@ -2984,8 +3032,10 @@
         showToast(`✨ 더블! ${gameState.players[gameState.currentIdx].name}님 한 번 더!`, "#fde047");
         gameState.busy = false;
         updateHUD();
+        if (online.on && online.proxy) setTimeout(() => { if (online.proxy && online.acting) startTurn(); }, 1500);
         return;
       }
+      gameState.seq = (gameState.seq || 0) + 1;
       gameState.doubleCount = 0;
       let tries = 0;
       do {
@@ -2997,9 +3047,10 @@
       gameState.busy = false;
       updateHUD();
       showTurnBanner(gameState.players[gameState.currentIdx]);
-      if (online.on && gameState.currentIdx !== online.myIdx) {
+      if (online.on) {
         online.acting = false;
-        gameState.busy = true;
+        online.proxy = false;
+        gameState.busy = gameState.currentIdx !== online.myIdx;
         updateHUD();
       }
     }
@@ -3097,7 +3148,8 @@
     const online = {
       on: false, role: null, net: null, me: null, code: null,
       game: 0, rid: null, myIdx: -1, acting: false, lastPushed: "",
-      unsubs: [], logUnsub: null, teacherUnsubs: []
+      unsubs: [], logUnsub: null, teacherUnsubs: [],
+      members: [], proxy: false, taking: false
     };
     const isActing = () => online.on && online.acting;
 
@@ -3138,6 +3190,11 @@
       const db = firebase.database();
       return {
         get: p => db.ref(p).once("value").then(s => s.val()),
+        onConnected(cb) {
+          const r = db.ref(".info/connected"), h = s => cb(!!s.val());
+          r.on("value", h);
+          return () => r.off("value", h);
+        },
         set: (p, v) => db.ref(p).set(v),
         update: (p, v) => db.ref(p).update(v),
         remove: p => db.ref(p).remove(),
@@ -3187,6 +3244,7 @@
       let n = 0;
       return {
         get: async p => { const v = getAt(read(), p); return v === undefined ? null : JSON.parse(JSON.stringify(v)); },
+        onConnected(cb) { cb(true); return () => {}; },
         set: async (p, v) => write(p, (o, k) => { if (v === null) delete o[k]; else o[k] = v; }),
         update: async (p, v) => write(p, (o, k) => { o[k] = Object.assign(o[k] || {}, v); }),
         remove: async p => write(p, (o, k) => { delete o[k]; }),
@@ -3216,6 +3274,19 @@
       if (online.net) return online.net;
       online.net = LOCAL_TEST ? makeLocalNet() : await makeFirebaseNet();
       online.me = getMyId();
+      let offTimer = null, wasOff = false;
+      online.net.onConnected(c => {
+        const el = document.getElementById("net-status");
+        clearTimeout(offTimer);
+        if (c) {
+          el.classList.add("hidden");
+          if (wasOff && online.on) { presence.skipUntil = Date.now() + 2500; setTimeout(resyncFromServer, 2600); }
+          wasOff = false;
+        } else {
+          wasOff = true;
+          offTimer = setTimeout(() => el.classList.remove("hidden"), 3000);
+        }
+      });
       return online.net;
     }
     function onlineError(e) {
@@ -3254,7 +3325,7 @@
           avatar: PLAYER_PRESETS[i].avatar, cash, pos: 0, prisonTurns: 0, tourReady: false,
           bankrupt: false, tollFree: 0, pendingKey: false
         })),
-        tiles, currentIdx: 0, turnCount: 1, doubleCount: 0, over: false,
+        tiles, currentIdx: 0, turnCount: 1, doubleCount: 0, over: false, seq: 0,
         endAt: Date.now() + minutes * 60000
       };
     }
@@ -3264,7 +3335,7 @@
       return {
         players: gameState.players, tiles, currentIdx: gameState.currentIdx,
         turnCount: gameState.turnCount, doubleCount: gameState.doubleCount,
-        over: gameState.over, endAt: gameState.endAt
+        over: gameState.over, endAt: gameState.endAt, seq: gameState.seq || 0
       };
     }
     function syncVisuals() {
@@ -3285,6 +3356,8 @@
     }
     function applyState(s, by) {
       const prevIdx = gameState.currentIdx;
+      const prevSeq = gameState.seq || 0;
+      presence.lastActivity = Date.now();
       gameState.players = s.players.map(p => ({ ...p, name: cleanName(p.name) }));
       Object.entries(s.tiles).forEach(([k, v]) => {
         const t = gameState.tiles[k];
@@ -3295,13 +3368,16 @@
       gameState.turnCount = s.turnCount;
       gameState.doubleCount = s.doubleCount || 0;
       gameState.endAt = s.endAt;
+      gameState.seq = s.seq || 0;
       syncVisuals();
 
       const mine = online.on && s.currentIdx === online.myIdx;
-      if (online.acting && !mine && by !== online.me) {
-        // 선생님이 차례를 넘겼을 때: 하던 일을 정리
-        online.acting = false;
-        closeModal(); hideTeacherBubble(); camFocus = null;
+      if (online.acting && by !== online.me && gameState.seq !== prevSeq) {
+        // 선생님이 차례를 넘겼거나 친구가 대신 진행했을 때: 하던 일을 버리고 새로 맞춰요
+        if (!reloadSafe()) {
+          online.acting = false; online.proxy = false;
+          closeModal(); hideTeacherBubble(); camFocus = null;
+        }
       }
       if (!online.acting) gameState.busy = !mine;
       updateHUD();
@@ -3332,6 +3408,16 @@
     const replayQueue = [];
     let replaying = false;
     function enqueueEvent(ev) {
+      presence.lastActivity = Date.now();
+      if (document.hidden || Date.now() < presence.skipUntil) {
+        // 화면이 꺼져 있던 동안의 장면은 건너뛰고, 결과(state)만 맞춰요
+        if (ev.t === "state" || ev.t === "end") {
+          replayQueue.length = 0;
+          flushAnimations();
+          applyEvent(ev);
+        }
+        return;
+      }
       replayQueue.push(ev);
       if (!replaying) drainQueue();
     }
@@ -3380,6 +3466,159 @@
       sfx.coin();
       return new Promise(r => setTimeout(() => { closeModal(); r(); }, 2600));
     }
+
+    // ---------- 자리 비움 확인과 대신 진행 ----------
+    // 각 기기는 4초마다 "나 여기 있어요" 신호를 보내요.
+    // 차례인 친구의 신호가 12초 넘게 끊기거나 90초 동안 아무 진행이 없으면,
+    // 남아 있는 친구 중 가장 앞 번호 기기가 그 차례를 자동으로 대신 진행해요.
+    const AWAY_MS = 12000, IDLE_MS = 90000;
+    const presence = { beats: {}, seen: {}, proxy: null, lastActivity: 0, beat: 0, lastBeatAt: 0, skipUntil: 0, timer: null, unsubs: [] };
+    const PA = () => `classes/${online.code}/alive/${online.game}/${online.rid}`;
+    const PP = () => `classes/${online.code}/proxy/${online.game}/${online.rid}`;
+
+    function startPresence() {
+      stopPresence();
+      Object.assign(presence, { beats: {}, seen: {}, proxy: null, lastActivity: Date.now(), skipUntil: 0 });
+      const net = online.net;
+      presence.unsubs.push(net.on(PA(), v => {
+        const now = Date.now();
+        Object.entries(v || {}).forEach(([id, b]) => {
+          if (presence.beats[id] !== b) { presence.beats[id] = b; presence.seen[id] = now; }
+        });
+      }));
+      presence.unsubs.push(net.on(PP(), v => onProxyChange(v)));
+      presence.timer = setInterval(presenceTick, 2000);
+      beatNow();
+    }
+    function stopPresence() {
+      clearInterval(presence.timer);
+      presence.unsubs.forEach(u => u());
+      presence.unsubs = [];
+    }
+    function beatNow() {
+      if (!online.on || document.hidden) return;
+      presence.lastBeatAt = Date.now();
+      online.net.set(`${PA()}/${online.me}`, ++presence.beat).catch(() => {});
+    }
+    function isAlive(id) {
+      if (id === online.me) return !document.hidden;
+      const t = presence.seen[id];
+      return !!t && Date.now() - t < AWAY_MS;
+    }
+    function presenceTick() {
+      if (!online.on) return;
+      if (Date.now() - presence.lastBeatAt >= 4000) beatNow();
+      watchdog();
+    }
+    function watchdog() {
+      if (!online.on || gameState.over || online.acting || online.taking || document.hidden) return;
+      if (replaying || replayQueue.length) return;
+      const curId = online.members[gameState.currentIdx];
+      if (!curId) return;
+      const px = presence.proxy;
+      const proxied = px && px.seq === gameState.seq;
+      const actorId = proxied ? px.by : curId;
+      if (actorId === online.me) {
+        // 내가 대신 하던 중에 새로 고침된 경우: 다시 이어서 해요
+        if (proxied && curId !== online.me) takeOver();
+        return;
+      }
+      if (curId === online.me && !proxied) return; // 내 차례: 내가 누르면 돼요
+      const away = !isAlive(actorId);
+      const idle = Date.now() - presence.lastActivity > IDLE_MS;
+      if (!away && !idle) return;
+      const helper = online.members.find(id => id !== actorId && isAlive(id));
+      if (helper === online.me) takeOver();
+    }
+    async function takeOver() {
+      online.taking = true;
+      try {
+        const net = online.net, seq = gameState.seq || 0;
+        await net.set(PP(), { seq, by: online.me });
+        const raw = await net.get(P.room(online.game, online.rid) + "/state");
+        if (raw) applyState(JSON.parse(raw), online.me);
+        if ((gameState.seq || 0) !== seq || gameState.over) return;
+        const cur = gameState.players[gameState.currentIdx];
+        online.acting = true;
+        online.proxy = gameState.currentIdx !== online.myIdx;
+        presence.lastActivity = Date.now();
+        if (online.proxy) showToast(`💤 ${cur.name} 친구가 자리를 비워서 대신 진행해요`, "#93c5fd");
+        startTurn().catch(e => onlineCrash(e));
+      } catch (e) {
+        console.error(e);
+        online.acting = false; online.proxy = false;
+      } finally {
+        online.taking = false;
+      }
+    }
+    function onProxyChange(v) {
+      presence.proxy = v;
+      if (!v || v.by === online.me || !online.on) return;
+      presence.lastActivity = Date.now();
+      if (online.acting && v.seq === (gameState.seq || 0)) {
+        // 다른 기기가 이 차례를 맡았어요: 내 쪽 진행은 버리고 새로 맞춰요
+        if (!reloadSafe()) { online.acting = false; online.proxy = false; closeModal(); hideTeacherBubble(); }
+      }
+    }
+    // 대신 진행할 때는 창의 버튼을 자동으로 골라요 (땅은 사지 않고, 퀴즈는 아무거나)
+    setInterval(() => {
+      if (!online.on || !online.proxy || !online.acting) return;
+      const m = document.getElementById("action-modal");
+      if (m.classList.contains("hidden")) return;
+      const opts = [...m.querySelectorAll(".aq-opt:not([disabled])")];
+      if (opts.length) { opts[Math.floor(Math.random() * opts.length)].click(); return; }
+      for (const sel of ["#gkey-ok", "#aq-ok", "#modal-skip", "#prison-roll", ".fest-pick", ".tour-pick"]) {
+        const b = m.querySelector(sel);
+        if (b && !b.disabled) { b.click(); return; }
+      }
+    }, 1400);
+
+    // ---------- 화면 복귀, 끊김, 오류에서 되살리기 ----------
+    function reloadSafe() {
+      try {
+        const last = +sessionStorage.getItem("gm-reload") || 0;
+        if (Date.now() - last < 15000) return false;
+        sessionStorage.setItem("gm-reload", String(Date.now()));
+      } catch (e) {}
+      location.reload();
+      return true;
+    }
+    async function resyncFromServer() {
+      if (!online.on) return;
+      try {
+        const [raw, px] = await Promise.all([
+          online.net.get(P.room(online.game, online.rid) + "/state"),
+          online.net.get(PP())
+        ]);
+        if (!raw || !online.on) return;
+        const s = JSON.parse(raw);
+        if (online.acting) {
+          const overtaken = (px && px.seq === (gameState.seq || 0) && px.by !== online.me) || (s.seq || 0) !== (gameState.seq || 0);
+          if (overtaken && !reloadSafe()) { online.acting = false; online.proxy = false; closeModal(); applyState(s, null); }
+          return;
+        }
+        replayQueue.length = 0;
+        flushAnimations();
+        applyState(s, null);
+      } catch (e) { console.error(e); }
+    }
+    function onlineCrash(err) {
+      if (!online.on) return;
+      console.error("[되살리기]", err);
+      if (online.acting && reloadSafe()) return;
+      online.acting = false; online.proxy = false;
+      resyncFromServer();
+    }
+    window.addEventListener("error", e => onlineCrash(e.error || e.message));
+    window.addEventListener("unhandledrejection", e => onlineCrash(e.reason));
+    document.addEventListener("visibilitychange", () => {
+      if (!online.on || document.hidden) return;
+      // 다시 화면이 켜짐: 놓친 장면은 건너뛰고 지금 상태로 맞춰요
+      presence.skipUntil = Date.now() + 2500;
+      flushAnimations();
+      beatNow();
+      setTimeout(resyncFromServer, 2600);
+    });
 
     // ---------- 공통: 게임 화면 시작 ----------
     function resetBoard() {
@@ -3554,6 +3793,7 @@
       do { s.currentIdx = (s.currentIdx + 1) % s.players.length; tries++; } while (s.players[s.currentIdx].bankrupt && tries <= 4);
       if (s.currentIdx === 0) s.turnCount++;
       s.doubleCount = 0;
+      s.seq = (s.seq || 0) + 1;
       const str = JSON.stringify(s);
       await online.net.set(P.room(T.meta.game, rid) + "/state", str);
       await online.net.push(P.log(T.meta.game, rid), { t: "state", d: str, by: online.me, at: Date.now() });
@@ -3631,17 +3871,20 @@
       if (online.logUnsub) online.logUnsub();
       online.on = true;
       online.game = game; online.rid = rid;
-      online.myIdx = (room.members || []).indexOf(online.me);
-      online.acting = false; online.lastPushed = "";
+      online.members = room.members || [];
+      online.myIdx = online.members.indexOf(online.me);
+      online.acting = false; online.proxy = false; online.lastPushed = "";
       beginGame(JSON.parse(room.state));
       online.logUnsub = net.onNewChild(P.log(game, rid), (k, ev) => {
         if (ev.by === online.me) return;
         enqueueEvent(ev);
       });
+      startPresence();
     }
     function leaveRoom() {
       if (online.logUnsub) { online.logUnsub(); online.logUnsub = null; }
-      online.on = false; online.acting = false; online.rid = null;
+      stopPresence();
+      online.on = false; online.acting = false; online.proxy = false; online.rid = null;
       if (gameState.timerId) clearInterval(gameState.timerId);
       closeModal();
       document.getElementById("hud-layer").classList.add("hidden");
