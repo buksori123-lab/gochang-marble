@@ -36,6 +36,9 @@
 | `README.md` | 사용자용 설명: 규칙, 온라인 방 사용법, Firebase 설정 순서 |
 | `HANDOFF.md` | 이 문서 |
 | `.gitignore` | `.claude/`, `gochang_original.html` 제외 |
+| `models/gochang.glb` | Blender로 만든 3D 모델 (건물 1~3단계, 랜드마크, 명소 5곳, 나무). 약 2.7MB |
+| `blender/build_models.py` | 위 모델을 만드는 Blender 스크립트. 모델을 고칠 때는 이 파일을 고쳐 다시 만듭니다 |
+| `lib/GLTFLoader.js` | three.js r128의 GLTFLoader 예제 파일 그대로 (glb 읽기) |
 
 사용하는 외부 라이브러리는 모두 CDN에서 불러옵니다.
 - three.js r128 (cdnjs)
@@ -79,6 +82,31 @@
 - 상자는 `roundedBoxGeometry(w, h, d, 반지름)`로 모서리를 둥글게 만듭니다. 면마다 UV가 그대로라 재질 배열을 그대로 쓸 수 있습니다. `addBox`도 0.12보다 두꺼운 상자는 자동으로 살짝 둥글게 합니다.
 - 학생 이름은 innerHTML에 들어갑니다. 그래서 반드시 `cleanName()`을 거쳐야 합니다 (특수문자 제거, 6글자 제한).
 - 선생님이 이름을 부를 때는 `callName()`을 씁니다. 받침이 있으면 "아", 없으면 "야"를 붙입니다 (민준아, 지우야).
+
+## Blender 3D 모델
+
+- 게임은 시작할 때 `models/gochang.glb`를 불러옵니다 (`loadModels`). 불러오기 전이나 실패하면 코드로 만든 예전 모델을 씁니다.
+- 모델 이름과 쓰이는 곳
+  - `B_house`, `B_office`, `B_hotel`: 건물 1~3단계
+  - `L_tower`: 4단계 기본 랜드마크
+  - `L_sangha`(23), `L_ungok`(24), `L_seonunsa`(25), `L_dolmen`(26), `L_eupseong`(27): 명소 랜드마크
+  - `T_pine`, `T_round`, `T_blossom`: 배경 나무
+- 재질 이름이 `OWN`이면 땅 주인의 색으로 바뀝니다. 건물마다 재질을 복사합니다 (`cloneModel`). 공사 연출이 재질에 자르기 면을 달기 때문입니다.
+- 풍차 날개는 `blades`라는 이름의 따로 도는 부품입니다.
+- 그림자 느낌(AO)은 Blender Cycles로 구워 정점 색에 들어 있습니다.
+- 좌표: x=가로, y=위, z=바깥쪽. 건물은 가로 1.2, 깊이 0.9 안에 들어가야 합니다.
+
+### 모델 다시 만들기
+
+```bash
+python3 -m venv bl && bl/bin/pip install bpy
+bl/bin/python blender/build_models.py          # AO까지 굽기 (몇 초)
+npx @gltf-transform/cli weld models/gochang.glb /tmp/w.glb
+npx @gltf-transform/cli quantize /tmp/w.glb models/gochang.glb   # 4MB → 2.7MB
+```
+
+- 양자화하면 크기 보정값이 노드 변환에 들어갑니다. 그래서 `cloneModel`은 복제본의 변환을 건드리지 않고 빈 그룹으로 감쌉니다. 위치나 크기를 바꿀 때는 감싼 그룹을 바꾸세요.
+- Draco 압축은 쓰지 않습니다 (해독기를 따로 불러와야 해서).
 
 ## 온라인 구조
 
@@ -166,6 +194,7 @@ python -m http.server 8765
 3. 온라인 방: 선생님이 QR로 방을 열고, 학생을 2·3·4명씩 랜덤 배정. 학생은 각자 기기로 플레이
 4. Firebase 연결: 익명 로그인, 싱가포르 데이터베이스, 보안 규칙, 승인 도메인, 깃허브 페이지
 5. 자리 비움과 화면 꺼짐에도 멈추지 않게 함: 대신 진행, 화면 복귀 시 맞추기, 오류 시 자동 복구
+7. Blender 3D 모델: 곡선 처마 기와지붕(선운사, 고창읍성 문루), 돌을 쌓은 성벽, 각진 고인돌, 갈대와 데크가 있는 습지, 헛간과 풍차, 커튼월 빌딩, 발코니 호텔, 나무. AO를 정점 색으로 구움
 6. 그래픽 고급화: sRGB 색 관리, 환경맵 반사, 둥근 칸·주사위·건물, 새 칸 카드 디자인(비율 맞춤), 그라데이션 하늘, 보드 그림자, 금색 테두리, 유광 플라스틱 말
 
 ## 남은 일과 아이디어

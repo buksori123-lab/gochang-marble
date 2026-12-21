@@ -13,6 +13,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Three.js r128 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Blender로 만든 3D 모델(models/gochang.glb)을 읽는 도구. three.js r128 예제 파일 그대로 -->
+  <script src="lib/GLTFLoader.js"></script>
   <!-- QR 코드 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- 온라인 방: Firebase 설정 (없으면 한 기기 모드만 사용) -->
@@ -1195,6 +1197,7 @@
       scene.add(fill);
 
       buildEnvironmentAndBoard();
+      loadModels();
       window.addEventListener("resize", onResize);
       onResize();
       animate();
@@ -1684,7 +1687,95 @@
       g.add(flag);
     }
 
+    // ---------- Blender 모델 (models/gochang.glb) ----------
+    // 불러오기 전이나 실패했을 때는 아래의 코드 모델을 그대로 써요.
+    const MODELS = {};
+    let modelsReady = false;
+    function loadModels() {
+      if (!THREE.GLTFLoader) return;
+      new THREE.GLTFLoader().load("models/gochang.glb", gltf => {
+        gltf.scene.children.slice().forEach(o => {
+          o.traverse(m => {
+            if (!m.isMesh) return;
+            m.castShadow = true; m.receiveShadow = true;
+            (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => {
+              mt.envMapIntensity = mt.name === "GLASS" || mt.name === "GOLD" || mt.name === "WATER" ? 1.2 : 0.6;
+              if (mt.name === "GLASS" || mt.name === "WATER") { mt.transparent = mt.name === "WATER"; mt.opacity = 0.9; }
+            });
+          });
+          MODELS[o.name] = o;
+        });
+        modelsReady = true;
+        // 이미 지어진 건물과 나무를 새 모델로 바꿔요
+        Object.keys(buildingGroups).forEach(k => {
+          const g = buildingGroups[k];
+          updateTileBuilding(+k, g.userData.stage, g.userData.color);
+        });
+        swapSceneryTrees();
+      }, undefined, err => console.warn("3D 모델을 불러오지 못해 기본 모델을 써요", err));
+    }
+    // 건물마다 재질을 따로 복사해요 (주인 색, 공사 연출의 자르기 면이 건물마다 다르기 때문)
+    function cloneModel(name, colorHex, ownMats = true) {
+      const src = MODELS[name];
+      if (!src) return null;
+      const o = src.clone(true);
+      if (ownMats) {
+        const copied = new Map();
+        o.traverse(m => {
+          if (!m.isMesh) return;
+          const one = mt => {
+            if (!copied.has(mt)) {
+              const c = mt.clone();
+              if (c.name === "OWN") c.color.setHex(colorHex);
+              copied.set(mt, c);
+            }
+            return copied.get(mt);
+          };
+          m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
+        });
+      }
+      // 압축(양자화)한 모델은 노드 변환에 크기 보정값이 들어 있어요. 그대로 두고 빈 그룹으로 감싸요.
+      const wrap = new THREE.Group();
+      wrap.add(o);
+      return wrap;
+    }
+    const LANDMARK_MODELS = { 23: "L_sangha", 24: "L_ungok", 25: "L_seonunsa", 26: "L_dolmen", 27: "L_eupseong" };
+    function createModelBuilding(tileIdx, stage, colorHex) {
+      const g = new THREE.Group();
+      if (stage <= 3) {
+        const m = cloneModel(["B_house", "B_office", "B_hotel"][stage - 1], colorHex);
+        if (!m) return null;
+        g.add(m);
+        const flagAt = [[-0.5, -0.36, 1.0], [-0.42, -0.3, 1.45], [0.42, -0.34, 0.95]][stage - 1];
+        addFlag(g, colorHex, flagAt[0], flagAt[1], flagAt[2]);
+        return g;
+      }
+      const own = M(colorHex, { r: 0.35, m: 0.1 });
+      const gold = M(0xffcf40, { r: 0.22, m: 0.75 });
+      addBox(g, 1.2, 0.08, 0.9, own, 0, 0.04, 0);
+      addBox(g, 1.24, 0.03, 0.94, gold, 0, 0.095, 0);
+      const m = cloneModel(LANDMARK_MODELS[tileIdx] || "L_tower", colorHex);
+      if (!m) return null;
+      m.position.y = 0.11;
+      g.add(m);
+      const blades = m.getObjectByName("blades");
+      if (blades) windmillBlades.push(blades);
+      if (!LANDMARK_MODELS[tileIdx]) {
+        const ic = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: iconTex(GOCHANG_PLACES[tileIdx].icon), transparent: true, toneMapped: false }));
+        ic.position.set(0, 0.47, 0.42); g.add(ic);
+      }
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), M(0xffe066, { e: 0xffc400, ei: 0.9, m: 0.5, r: 0.2 }));
+      star.position.y = 2.25;
+      star.userData.spin = true;
+      g.add(star);
+      return g;
+    }
+
     function createBuildingMesh(tileIdx, stage, colorHex) {
+      if (modelsReady) {
+        const mg = createModelBuilding(tileIdx, stage, colorHex);
+        if (mg) return mg;
+      }
       const g = new THREE.Group();
       const own = M(colorHex, { r: 0.35, m: 0.1 });
       const white = M(0xfaf7f2, { r: 0.55 });
@@ -2152,6 +2243,17 @@
 
     // ---------- 배경: 하늘, 나무, 구름, 언덕 ----------
     const clouds = [];
+    const sceneryTrees = [];
+    function swapSceneryTrees() {
+      sceneryTrees.forEach(t => {
+        const m = cloneModel(t.userData.kind, 0, false);
+        if (!m) return;
+        t.clear();
+        m.traverse(o => { if (o.isMesh) { o.castShadow = t.userData.near; o.receiveShadow = true; } });
+        m.scale.setScalar(1.12);
+        t.add(m);
+      });
+    }
     function buildScenery() {
       scene.background = displayColor(0xe9f7ff);
       scene.add(createSkyDome());
@@ -2173,13 +2275,18 @@
         if (tx > 6 && tz > 6 && Math.abs(tx - tz) < 12) continue; // 카메라 앞은 비워 둠
         const s = 0.7 + Math.random() * 0.8;
         const t = new THREE.Group();
+        t.userData.near = Math.hypot(tx, tz) < 22;
+        sceneryTrees.push(t);
         const tr = new THREE.Mesh(trunkG, trunk); tr.position.y = 0.4; t.add(tr);
         const near = Math.hypot(tx, tz) < 22;
         if (Math.random() < 0.5) {
+          t.userData.kind = "T_pine";
           const m1 = new THREE.Mesh(coneG, greens[placed % 4]); m1.position.y = 1.3; t.add(m1);
           const m2 = new THREE.Mesh(coneG, greens[placed % 4]); m2.position.y = 1.9; m2.scale.setScalar(0.75); t.add(m2);
         } else {
-          const m1 = new THREE.Mesh(ballG, Math.random() < 0.15 ? blossom : greens[(placed + 1) % 4]); m1.position.y = 1.35; t.add(m1);
+          const bl = Math.random() < 0.15;
+          t.userData.kind = bl ? "T_blossom" : "T_round";
+          const m1 = new THREE.Mesh(ballG, bl ? blossom : greens[(placed + 1) % 4]); m1.position.y = 1.35; t.add(m1);
         }
         t.traverse(o => { if (o.isMesh) { o.castShadow = near; o.receiveShadow = true; } });
         t.position.set(tx, -0.9, tz);

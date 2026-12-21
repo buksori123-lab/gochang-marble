@@ -93,3 +93,6 @@
 
 - `index.html`: 게임 전체가 이 파일 하나에 들어 있습니다(HTML, CSS, JS).
 - `firebase-config.js`: 온라인 방에 쓰는 Firebase 설정입니다. 비어 있으면 한 기기 모드만 사용합니다.
+- `models/gochang.glb`: Blender로 만든 건물·랜드마크·나무 3D 모델입니다. 없으면 기본 모델로 나옵니다.
+- `blender/build_models.py`: 위 모델을 만드는 Blender 스크립트입니다.
+- `lib/GLTFLoader.js`: 3D 모델 파일을 읽는 three.js 도구입니다.
