@@ -249,6 +249,8 @@
           <span>시간 <span id="hud-timer" class="text-amber-300">20:00</span></span>
           <span class="opacity-40">|</span>
           <span>턴 <span id="hud-turn" class="text-amber-300">1</span></span>
+          <span class="opacity-40">|</span>
+          <span id="hud-season" class="text-amber-300">🌸 봄</span>
         </div>
         <div class="center-plaque-inner rounded-lg mt-0.5 py-0.5 px-3 font-jua text-base sm:text-xl tracking-wider">
           고창의 마블
@@ -1087,6 +1089,181 @@
     // 안개와 배경색은 r128에서 색 변환 뒤에 섞여요. 그래서 화면 색(sRGB) 그대로 넣어요.
     function displayColor(hex) { return new THREE.Color(hex).convertLinearToSRGB(); }
 
+    // =========================================================================
+    // 계절: 가장 늦은 주자가 출발을 지날 때마다 봄 → 여름 → 가을 → 겨울
+    // =========================================================================
+    const SEASONS = [
+      { name: "봄", icon: "🌸", color: "#f9a8d4", msg: "봄이 왔어요! 벚꽃이 피고 청보리가 푸르게 자라요." },
+      { name: "여름", icon: "☀️", color: "#fde047", msg: "여름이 왔어요! 보리가 누렇게 익고 숲이 짙어져요." },
+      { name: "가을", icon: "🍁", color: "#fdba74", msg: "가을이 왔어요! 단풍이 들고 하얀 메밀꽃이 피어요." },
+      { name: "겨울", icon: "❄️", color: "#bae6fd", msg: "겨울이 왔어요! 고창에 하얀 눈이 소복소복 쌓여요." }
+    ];
+    const seasonState = { cur: 0, ready: false, settle: 0, snap: false };
+    const SEASON_U = { snow: { value: 0 } };
+    const seasonItems = [];
+    let sceneryFlowers = null;
+    // 색을 계절마다 바꿀 대상 등록 (hexes: 봄, 여름, 가을, 겨울)
+    function seasonColor(c, hexes, disp = false) {
+      const cols = hexes.map(h => disp ? displayColor(h) : new THREE.Color(h));
+      c.copy(cols[seasonState.cur]);
+      seasonItems.push({ c, cols });
+    }
+    // 위를 향한 면에 눈이 쌓이게 하는 재질 패치
+    function snowPatch(sh) {
+      sh.uniforms.uSnow = SEASON_U.snow;
+      sh.uniforms.uSnowAmt = { value: this.userData.snowAmt };
+      sh.fragmentShader = "uniform float uSnow;\nuniform float uSnowAmt;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        {
+          vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          float upF = smoothstep(0.2, 0.75, dot(normal, upV));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), clamp(uSnow * uSnowAmt * upF, 0.0, 1.0));
+        }`);
+    }
+    function snowable(mat, amt = 1) {
+      if (!mat || mat.userData.snowAmt !== undefined) return mat;
+      mat.userData.snowAmt = amt;
+      mat.onBeforeCompile = snowPatch;
+      mat.needsUpdate = true;
+      return mat;
+    }
+    // Blender 모델 재질 (나무, 갈대 등)도 계절 따라 바꾸기
+    const MODEL_SEASON = {
+      LEAF_T_round:   [0x86cc5e, 0x3f8f36, 0xdc5a1e, 0x8a6f52],
+      LEAF_T_blossom: [0xffb3c7, 0x56a344, 0xd8432c, 0x8a6f52],
+      PINE:           [0x3c8c4e, 0x2a7240, 0x2e6a3e, 0x2d5f3d],
+      REED:           [0xa8c552, 0x7fae44, 0xd2aa52, 0xb9ab8c],
+      BARK: null, ROCK: null, STONE: null
+    };
+    function registerModelSeasons() {
+      const seen = new Set();
+      ["T_pine", "T_round", "T_blossom", "P_reeds", "P_dolmen_table", "P_dolmen_go"].forEach(n => {
+        const m = MODELS[n];
+        if (!m) return;
+        m.traverse(o => {
+          if (!o.isMesh) return;
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach(mt => {
+            if (seen.has(mt)) return;
+            seen.add(mt);
+            snowable(mt, 1);
+            const cols = MODEL_SEASON[mt.name];
+            if (cols) seasonColor(mt.color, cols);
+          });
+        });
+      });
+    }
+    function computeSeason() {
+      const alive = (gameState.players || []).filter(p => !p.bankrupt);
+      if (!alive.length) return seasonState.cur;
+      return Math.min(...alive.map(p => p.laps || 0)) % 4;
+    }
+    function updateSeason() {
+      const s = computeSeason();
+      if (s !== seasonState.cur) setSeason(s, seasonState.ready);
+    }
+    function setSeason(s, announce) {
+      seasonState.cur = s;
+      if (announce) { seasonState.settle = 8; showSeasonBanner(s); }
+      else { seasonState.snap = true; seasonState.settle = 0.1; }
+      if (sceneryFlowers) sceneryFlowers.visible = s !== 3;
+      const el = document.getElementById("hud-season");
+      if (el) el.textContent = SEASONS[s].icon + " " + SEASONS[s].name;
+    }
+    function showSeasonBanner(s) {
+      const S = SEASONS[s];
+      let el = document.getElementById("season-banner");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "season-banner";
+        el.style.cssText = "position:fixed;left:50%;top:20%;transform:translate(-50%,-50%) scale(0.8);z-index:40;pointer-events:none;" +
+          "background:rgba(15,23,42,0.88);border-radius:22px;padding:14px 26px;text-align:center;opacity:0;" +
+          "transition:opacity .5s, transform .5s;box-shadow:0 12px 40px rgba(0,0,0,.35);max-width:90vw";
+        document.body.appendChild(el);
+      }
+      el.style.border = "3px solid " + S.color;
+      el.innerHTML = `<div style="font-size:44px;line-height:1.1">${S.icon}</div>` +
+        `<div class="font-jua" style="font-size:28px;color:${S.color}">${S.name}</div>` +
+        `<div class="font-jua" style="font-size:16px;color:#f1f5f9;margin-top:4px">${S.msg}</div>`;
+      requestAnimationFrame(() => { el.style.opacity = "1"; el.style.transform = "translate(-50%,-50%) scale(1)"; });
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.opacity = "0"; el.style.transform = "translate(-50%,-50%) scale(0.8)"; }, 3200);
+      if (typeof sfx !== "undefined" && sfx.fanfare) sfx.fanfare();
+    }
+
+    // 떨어지는 꽃잎 / 낙엽 / 눈
+    const SEASON_FX = [
+      { cols: [0xffc2d6, 0xffd9e5, 0xff9fbf], size: 0.42, fall: 0.7, sway: 1.2, opacity: 0.95 },
+      { cols: [0xffffff], size: 0.2, fall: 0.5, sway: 0.6, opacity: 0 },
+      { cols: [0xe8742c, 0xd94a2a, 0xf2b33d, 0xb5612a], size: 0.5, fall: 0.9, sway: 1.5, opacity: 0.95 },
+      { cols: [0xffffff, 0xf1f7ff], size: 0.36, fall: 1.1, sway: 0.5, opacity: 0.95 }
+    ];
+    let seasonFx = null;
+    function buildSeasonFx() {
+      const N = 900, R = 28, TOP = 15;
+      const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), seed = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 2 * R;
+        pos[i * 3 + 1] = -0.9 + Math.random() * TOP;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 2 * R;
+        seed[i] = Math.random() * 100;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      const c = document.createElement("canvas"); c.width = c.height = 64;
+      const x = c.getContext("2d");
+      const g = x.createRadialGradient(32, 32, 0, 32, 32, 30);
+      g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,0.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      x.fillStyle = g; x.beginPath(); x.ellipse(32, 32, 30, 20, 0.5, 0, Math.PI * 2); x.fill();
+      const mat = new THREE.PointsMaterial({ size: 0.25, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true,
+        opacity: 0, depthWrite: false, toneMapped: false, fog: true });
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      scene.add(pts);
+      seasonFx = { pts, geo, mat, seed, N, R, TOP, shown: -1, t: 0 };
+    }
+    function animateSeasonFx(dt) {
+      const F = seasonFx;
+      if (!F) return;
+      F.t += dt;
+      const want = seasonState.cur;
+      if (F.shown !== want) {
+        F.mat.opacity = Math.max(0, F.mat.opacity - dt * 1.5);
+        if (F.mat.opacity <= 0.01 || F.shown < 0) {
+          F.shown = want;
+          const S = SEASON_FX[want], col = F.geo.attributes.color, tmp = new THREE.Color();
+          for (let i = 0; i < F.N; i++) { tmp.setHex(S.cols[i % S.cols.length]); col.setXYZ(i, tmp.r, tmp.g, tmp.b); }
+          col.needsUpdate = true;
+          F.mat.size = S.size;
+        }
+      } else {
+        const target = SEASON_FX[want].opacity;
+        F.mat.opacity += (target - F.mat.opacity) * Math.min(1, dt * 1.5);
+      }
+      F.pts.visible = F.mat.opacity > 0.01;
+      if (!F.pts.visible) return;
+      const S = SEASON_FX[F.shown], p = F.geo.attributes.position;
+      for (let i = 0; i < F.N; i++) {
+        const sd = F.seed[i];
+        let y = p.getY(i) - S.fall * (0.7 + (sd % 1) * 0.6) * dt;
+        let xx = p.getX(i) + Math.sin(F.t * 1.3 + sd) * S.sway * dt;
+        let zz = p.getZ(i) + Math.cos(F.t * 1.1 + sd * 1.7) * S.sway * dt;
+        if (y < -0.9) { y += F.TOP; xx = (Math.random() - 0.5) * 2 * F.R; zz = (Math.random() - 0.5) * 2 * F.R; }
+        p.setXYZ(i, xx, y, zz);
+      }
+      p.needsUpdate = true;
+    }
+    function updateSeasonVisuals(dt) {
+      animateSeasonFx(dt);
+      if (seasonState.settle <= 0) return;
+      seasonState.settle -= dt;
+      const k = seasonState.snap ? 1 : 1 - Math.exp(-dt * 1.1);
+      seasonState.snap = false;
+      const s = seasonState.cur;
+      seasonItems.forEach(it => it.c.lerp(it.cols[s], k));
+      SEASON_U.snow.value += ((s === 3 ? 1 : 0) - SEASON_U.snow.value) * k;
+    }
+
     // 반짝이는 반사광을 위한 "사진 스튜디오" 환경맵 (파일 없이 코드로 만듦)
     function createStudioEnvironment() {
       const env = new THREE.Scene();
@@ -1177,6 +1354,7 @@
       scene.add(hemi);
 
       const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
+      seasonColor(sun.color, [0xfff3e2, 0xfff1dc, 0xffdcae, 0xe6eeff]);
       sun.position.set(14, 30, 9);
       sun.castShadow = true;
       sun.shadow.mapSize.width = 2048;
@@ -1238,6 +1416,8 @@
         grassGeo.setAttribute("color", new THREE.Float32BufferAttribute(gc, 3));
       }
       const grass = new THREE.Mesh(grassGeo, grassMat);
+      seasonColor(grassMat.color, [0xf4ffe8, 0xd8eec4, 0xffc77e, 0xc8d0c8]);
+      snowable(grassMat, 0.9);
       grass.rotation.x = -Math.PI / 2;
       grass.position.y = -0.9;
       grass.receiveShadow = true;
@@ -1741,6 +1921,7 @@
           updateTileBuilding(+k, g.userData.stage, g.userData.color);
         });
         swapSceneryTrees();
+        registerModelSeasons();
         swapTokenModels();
         placeWorldProps();
       }, undefined, err => console.warn("3D 모델을 불러오지 못해 기본 모델을 써요", err));
@@ -2321,6 +2502,13 @@
         const px = Math.random() * 64, py = Math.random() * 256;
         x.beginPath(); x.moveTo(px, py); x.lineTo(px + (Math.random() - 0.5) * 2, py - 5); x.stroke();
       }
+      // 색은 재질 색으로 계절마다 바꾸므로 무늬는 밝기만 남겨요
+      const img = x.getImageData(0, 0, 64, 256), d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = Math.min(255, 25 + (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) * 1.2);
+        d[i] = d[i + 1] = d[i + 2] = l;
+      }
+      x.putImageData(img, 0, 0);
       const t = new THREE.CanvasTexture(c);
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
       return t;
@@ -2355,6 +2543,7 @@
       }
       sandGeo.computeVertexNormals();
       const sand = new THREE.Mesh(sandGeo, new THREE.MeshStandardMaterial({ map: sandTexture(), roughness: 1, envMapIntensity: 0.25 }));
+      snowable(sand.material, 0.55);
       sand.position.z = -(WORLD.coastAt + 3);
       sand.receiveShadow = true;
       coast.add(sand);
@@ -2365,6 +2554,7 @@
         color: 0x1a6fae, roughness: 0.22, metalness: 0.05, envMapIntensity: 0.55, transparent: true, opacity: 0.94
       }));
       seaMesh.position.set(0, -0.9, -(WORLD.coastAt - 1) - 60);
+      seasonColor(seaMesh.material.color, [0x1a72b0, 0x1a78b8, 0x1d6a9e, 0x2a5f80]);
       seaBase = Float32Array.from(seaGeo.attributes.position.array);
       coast.add(seaMesh);
       // 파도 거품 띠
@@ -2378,6 +2568,9 @@
       // 습지: 구불구불한 웅덩이 몇 개
       const wetMat = new THREE.MeshStandardMaterial({ color: 0x4aa3a8, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.2, transparent: true, opacity: 0.88 });
       const mudMat = new THREE.MeshStandardMaterial({ color: 0x7a8f4a, roughness: 1 });
+      seasonColor(wetMat.color, [0x4aa3a8, 0x3f9aa0, 0x5a9a90, 0xc4dde6]); // 겨울엔 얼음
+      seasonColor(mudMat.color, [0x7f9a4c, 0x6e8a42, 0x9a8a4a, 0x8a8a78]);
+      snowable(mudMat, 1);
       [[0, 0, 3.2, 1], [3.4, 2.2, 1.8, 2.4], [-2.6, 3.0, 1.6, 4.1], [2.2, -3.2, 1.5, 5.3]].forEach(([dx, dz, r, sd]) => {
         const rim = new THREE.Mesh(wobblyDisc(r + 0.5, 40, 0.12, sd), mudMat);
         rim.position.set(WORLD.wetland.x + dx, -0.893, WORLD.wetland.y + dz); rim.receiveShadow = true; scene.add(rim);
@@ -2385,6 +2578,7 @@
         w.position.set(WORLD.wetland.x + dx, -0.885, WORLD.wetland.y + dz); scene.add(w);
       });
       const padMat = new THREE.MeshStandardMaterial({ color: 0x5cbf4f, roughness: 0.45 });
+      seasonColor(padMat.color, [0x6cc95a, 0x4fb244, 0xa8a040, 0x9fb0a8]);
       for (let i = 0; i < 16; i++) {
         const a = Math.random() * 6.28, d = Math.random() * 2.6, r = 0.18 + Math.random() * 0.2;
         const pad = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.02, 14, 1, false, 0, Math.PI * 1.8), padMat);
@@ -2411,7 +2605,10 @@
       WORLD.fields.forEach(([fx, fz, w, d, rot]) => {
         const t = tex.clone(); t.needsUpdate = true; t.repeat.set(w / 2, d / 1.2);
         const f = new THREE.Mesh(roundedBoxGeometry(w, 0.12, d, 0.05, 1),
-          new THREE.MeshStandardMaterial({ map: t, color: 0xd6e4c4, roughness: 0.95, envMapIntensity: 0.3 }));
+          new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, envMapIntensity: 0.3 }));
+        // 봄 청보리 → 여름 누런 보리 → 가을 메밀꽃 → 겨울 눈
+        seasonColor(f.material.color, [0x9fd466, 0xe3bd55, 0xf3f0ea, 0xcdd5d8]);
+        snowable(f.material, 1);
         f.position.set(fx, -0.86, fz); f.rotation.y = rot; f.receiveShadow = true;
         scene.add(f);
         const edge = new THREE.Mesh(roundedBoxGeometry(w + 0.4, 0.06, d + 0.4, 0.03, 1), new THREE.MeshStandardMaterial({ color: 0x8a6a46, roughness: 1 }));
@@ -2420,6 +2617,8 @@
 
       // 고인돌 공원 잔디 광장
       const plaza = new THREE.Mesh(wobblyDisc(6.5, 48, 0.06, 2), new THREE.MeshStandardMaterial({ color: 0xa7cf7a, roughness: 1 }));
+      seasonColor(plaza.material.color, [0xb3da80, 0x98c66a, 0xd4b468, 0xb8c0b8]);
+      snowable(plaza.material, 1);
       plaza.position.set(WORLD.park.x, -0.895, WORLD.park.y); plaza.receiveShadow = true; scene.add(plaza);
     }
 
@@ -2553,13 +2752,28 @@
     }
     function buildScenery() {
       scene.background = displayColor(0xe9f7ff);
-      scene.add(createSkyDome());
+      const sky = createSkyDome();
+      scene.add(sky);
       scene.fog = new THREE.Fog(displayColor(0xdff1ea), 55, 150);
+      const su = sky.material.uniforms;
+      seasonColor(su.top.value, [0x48a4e6, 0x2f8fe0, 0x4f8fcf, 0x7d97b3], true);
+      seasonColor(su.mid.value, [0xa8dcf7, 0x8fd0f5, 0xb8d4ea, 0xbccbd9], true);
+      seasonColor(su.hor.value, [0xf0f9ff, 0xe4f6ff, 0xfbe9cf, 0xe9eef3], true);
+      seasonColor(scene.fog.color, [0xe3f3ea, 0xdff1ea, 0xf1e6d2, 0xe6ecf1], true);
 
       const trunk = M(0x8a5a3a, { r: 0.9 });
       const leafM = col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.75, flatShading: true, envMapIntensity: 0.5 });
       const greens = [leafM(0x3f9a4a), leafM(0x66b84a), leafM(0x2f8550), leafM(0x8cc84f)];
       const blossom = leafM(0xffb3c7);
+      const autumnCols = [0xe0902c, 0xd9562a, 0xf0b43a, 0xc8402a];
+      greens.forEach((m, i) => {
+        const base = m.color.getHex();
+        seasonColor(m.color, [new THREE.Color(base).lerp(new THREE.Color(0xc8f08a), 0.25).getHex(), base, autumnCols[i], 0x7a6a50]);
+        snowable(m, 1);
+      });
+      seasonColor(blossom.color, [0xffb3c7, 0x56a344, 0xd8432c, 0x7a6a50]);
+      snowable(blossom, 1);
+      snowable(trunk, 1);
       const coneG = new THREE.ConeGeometry(0.75, 1.5, 7);
       const ballG = new THREE.IcosahedronGeometry(0.85, 1);
       const trunkG = new THREE.CylinderGeometry(0.12, 0.16, 0.8, 7);
@@ -2595,6 +2809,8 @@
       }
 
       const hillM = new THREE.MeshStandardMaterial({ color: 0x86bd5c, roughness: 0.95, flatShading: true });
+      seasonColor(hillM.color, [0x9fd36c, 0x76b550, 0xc9a24a, 0xa8b4a6]);
+      snowable(hillM, 1);
       [[-34, 22, 13], [-48, 34, 14], [22, -36, 12], [38, -50, 15], [-58, 6, 12]].forEach(([hx, hz, r]) => {
         const h = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), hillM);
         h.position.set(hx, -0.9 - r * 0.72, hz);
@@ -2618,12 +2834,14 @@
       // 꽃밭
       const flowerCols = [0xff6b9d, 0xffd93d, 0xffffff, 0xb388ff];
       const fg = new THREE.SphereGeometry(0.07, 6, 5);
+      sceneryFlowers = new THREE.Group();
+      scene.add(sceneryFlowers);
       for (let i = 0; i < 160; i++) {
         const fx = (Math.random() - 0.5) * 40, fz = (Math.random() - 0.5) * 40;
         if (Math.abs(fx) < EDGE_OFFSET + 2 && Math.abs(fz) < EDGE_OFFSET + 2) continue;
         const f = new THREE.Mesh(fg, M(flowerCols[i % 4], { r: 0.6 }));
         f.position.set(fx, -0.86, fz);
-        scene.add(f);
+        sceneryFlowers.add(f);
       }
 
       turnMarker = new THREE.Mesh(
@@ -2636,6 +2854,7 @@
 
       buildAcademy();
       buildWorld();
+      buildSeasonFx();
     }
     let turnMarker = null;
 
@@ -2863,6 +3082,7 @@
       }
 
       animateWorld(dt, elapsed);
+      updateSeasonVisuals(dt);
       // 말 캐릭터가 제자리에서 살짝 숨쉬듯 흔들림
       playerTokens.forEach((tok, i) => {
         const body = tok && tok.userData.body;
@@ -3150,9 +3370,11 @@
         if (newPos === 0) {
           p.cash += 20;
           p.pendingKey = true;
+          p.laps = (p.laps || 0) + 1;
           sfx.coin();
           showToast(`💰 출발 통과! 월급 +20만 원`, "#86efac");
           updateHUD();
+          updateSeason();
         }
         repositionTokensOnTile(oldPos);
       }
@@ -3165,8 +3387,10 @@
       if (giveSalary && targetIdx < oldPos) {
         p.cash += 20;
         p.pendingKey = true;
+        p.laps = (p.laps || 0) + 1;
         sfx.coin();
         showToast(`💰 출발 통과! 월급 +20만 원`, "#86efac");
+        updateSeason();
       }
       p.pos = targetIdx;
       await animateHop(p, tilePositions[oldPos], tilePositions[targetIdx], 3.2, 420);
@@ -3266,6 +3490,7 @@
           owner.cash += p.cash;
           p.cash = 0;
           p.bankrupt = true;
+          updateSeason();
           releasePlayerProperties(p.id);
           if (playerTokens[p.id]) playerTokens[p.id].visible = false;
           showToast(`💥 ${p.name}님이 통행료(${toll}만)를 못 내고 파산했습니다!`, "#ef4444");
@@ -3945,7 +4170,7 @@
         players: names.map((n, i) => ({
           id: i, name: cleanName(n), color: PLAYER_PRESETS[i].color, hex: PLAYER_PRESETS[i].hex,
           avatar: PLAYER_PRESETS[i].avatar, cash, pos: 0, prisonTurns: 0, tourReady: false,
-          bankrupt: false, tollFree: 0, pendingKey: false
+          bankrupt: false, tollFree: 0, pendingKey: false, laps: 0
         })),
         tiles, currentIdx: 0, turnCount: 1, doubleCount: 0, over: false, seq: 0,
         endAt: Date.now() + minutes * 60000
@@ -3975,6 +4200,7 @@
       });
       playerTokens.forEach((tok, i) => { const p = gameState.players[i]; tok.visible = !!p && !p.bankrupt; });
       for (let i = 0; i < 28; i++) repositionTokensOnTile(i);
+      updateSeason();
     }
     function applyState(s, by) {
       const prevIdx = gameState.currentIdx;
@@ -4244,6 +4470,8 @@
 
     // ---------- 공통: 게임 화면 시작 ----------
     function resetBoard() {
+      seasonState.ready = false;
+      setSeason(0, false);
       playerTokens.forEach(t => scene.remove(t));
       playerTokens = [];
       windmillBlades = [];
@@ -4279,6 +4507,7 @@
       document.getElementById("btn-quit").classList.toggle("hidden", online.on);
       gameState.currentIdx = -1;
       applyState(snap, null);
+      seasonState.ready = true;
       if (!online.on) gameState.busy = false;
       updateHUD();
       startTimer();
