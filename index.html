@@ -13,6 +13,10 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Three.js r128 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- QR 코드 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- 온라인 방: Firebase 설정 (없으면 한 기기 모드만 사용) -->
+  <script src="firebase-config.js" onerror="window.FIREBASE_CONFIG = null"></script>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -183,6 +187,27 @@
     @keyframes tBlink { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
     @media (prefers-reduced-motion: reduce) { .teacher-svg * { animation: none !important; } }
 
+    /* 온라인: 모드 버튼, 대시보드 */
+    .mode-btn, .opt-btn {
+      border: 2px solid #475569; background: rgba(30,41,59,0.75); color: #cbd5e1;
+      border-radius: 14px; padding: 8px 4px; font-family: 'Jua', sans-serif; font-size: 16px; min-height: 44px;
+    }
+    .mode-btn.picked, .opt-btn.picked { border-color: #fbbf24; background: rgba(245,158,11,0.25); color: #fde68a; }
+    .on-input {
+      width: 100%; background: rgba(30,41,59,0.85); border: 2px solid #475569; border-radius: 14px;
+      color: #fff; padding: 10px 14px; font-size: 18px; font-family: 'Jua', sans-serif; outline: none; user-select: text;
+    }
+    .on-input:focus { border-color: #fbbf24; }
+    #join-code { letter-spacing: 0.4em; text-align: center; font-size: 30px; }
+    .stu-chip {
+      display: inline-flex; align-items: center; gap: 6px; background: #1e293b; border: 1px solid #475569;
+      border-radius: 999px; padding: 4px 6px 4px 12px; margin: 3px; font-family: 'Jua', sans-serif; font-size: 16px;
+    }
+    .stu-x { width: 26px; height: 26px; border-radius: 999px; background: #334155; color: #fca5a5; font-size: 16px; line-height: 1; }
+    .room-card { background: #1e293b; border: 1px solid #475569; border-radius: 16px; padding: 10px 12px; font-size: 15px; }
+    #dash-qr img, #dash-qr canvas { background: #fff; padding: 8px; border-radius: 12px; width: 200px; height: 200px; }
+    #teacher-dash { background: linear-gradient(160deg, #0f2a1d 0%, #0f172a 100%); }
+
     /* Turn banner */
     @keyframes bannerPop {
       0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
@@ -325,7 +350,7 @@
 
   <!-- Setup Modal -->
   <div id="setup-modal" class="fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
-    <div class="modal-panel rounded-3xl w-full max-w-md p-6 sm:p-7 text-white relative overflow-hidden">
+    <div class="modal-panel rounded-3xl w-full max-w-md p-6 sm:p-7 text-white relative overflow-y-auto custom-scroll max-h-[96vh]">
       <div class="text-center mb-5">
         <div class="inline-block bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold px-3 py-1 rounded-full mb-2">
           유네스코 세계유산의 도시 · 3D 보드게임
@@ -341,6 +366,56 @@
         </ul>
       </div>
 
+      <div class="grid grid-cols-3 gap-2 mb-4">
+        <button class="mode-btn" data-mode="local">🎲 한 기기로</button>
+        <button class="mode-btn" data-mode="teacher">🧑‍🏫 선생님</button>
+        <button class="mode-btn" data-mode="student">🧒 학생</button>
+      </div>
+
+      <div id="panel-teacher" class="hidden space-y-3">
+        <p class="text-slate-300 text-sm">방을 만들면 <b class="text-amber-300">QR 코드</b>와 <b class="text-amber-300">방 번호</b>가 나와요. 학생들이 들어오면 랜덤으로 방을 나눠 줄 수 있어요.</p>
+        <div>
+          <label class="block text-xs font-bold text-amber-200 mb-1.5">한 방 인원</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button class="opt-btn" data-tset="size" data-val="2">2명씩</button>
+            <button class="opt-btn" data-tset="size" data-val="3">3명씩</button>
+            <button class="opt-btn picked" data-tset="size" data-val="4">4명씩</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-amber-200 mb-1.5">시작 자금</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button class="opt-btn" data-tset="cash" data-val="150">150만</button>
+            <button class="opt-btn picked" data-tset="cash" data-val="200">200만</button>
+            <button class="opt-btn" data-tset="cash" data-val="300">300만</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-amber-200 mb-1.5">제한 시간</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button class="opt-btn" data-tset="minutes" data-val="15">15분</button>
+            <button class="opt-btn picked" data-tset="minutes" data-val="20">20분</button>
+            <button class="opt-btn" data-tset="minutes" data-val="30">30분</button>
+          </div>
+        </div>
+        <p class="online-msg hidden text-red-300 text-sm"></p>
+        <button id="btn-create-room" class="btn-roll w-full text-white font-jua text-2xl py-3.5 rounded-2xl">방 만들기</button>
+      </div>
+
+      <div id="panel-student" class="hidden space-y-3">
+        <div>
+          <label for="join-code" class="block text-xs font-bold text-amber-200 mb-1.5">방 번호 (4자리)</label>
+          <input id="join-code" class="on-input" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" />
+        </div>
+        <div>
+          <label for="join-name" class="block text-xs font-bold text-amber-200 mb-1.5">내 이름</label>
+          <input id="join-name" class="on-input" maxlength="6" autocomplete="off" placeholder="이름 (6글자까지)" />
+        </div>
+        <p class="online-msg hidden text-red-300 text-sm"></p>
+        <button id="btn-join-room" class="btn-roll w-full text-white font-jua text-2xl py-3.5 rounded-2xl">들어가기</button>
+      </div>
+
+      <div id="panel-local">
       <!-- Player Count -->
       <div class="mb-4">
         <label class="block text-xs font-bold text-amber-200 mb-1.5">플레이어 수</label>
@@ -367,6 +442,62 @@
       <button id="btn-start-game" class="btn-roll w-full text-white font-jua text-2xl py-3.5 rounded-2xl">
         게임 시작!
       </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 선생님 대시보드 -->
+  <div id="teacher-dash" class="hidden fixed inset-0 z-40 overflow-y-auto custom-scroll text-white p-4">
+    <div class="max-w-5xl mx-auto">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 class="font-jua text-3xl text-amber-300">🧑‍🏫 고창의 마블 · 선생님 화면</h2>
+        <button id="dash-close" class="btn-glossy-dark px-3 py-2 rounded-xl font-jua text-sm">방 닫기</button>
+      </div>
+      <div class="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
+        <div class="room-card text-center">
+          <div class="text-slate-300 text-sm">QR을 찍거나 방 번호를 입력해요</div>
+          <div id="dash-code" class="font-jua text-6xl text-amber-300 tracking-widest my-1">----</div>
+          <div id="dash-qr" class="flex justify-center my-2"></div>
+          <div id="dash-url" class="text-xs text-slate-400 break-all"></div>
+          <button id="dash-copy" class="btn-glossy-dark mt-2 px-3 py-2 rounded-xl font-jua text-sm">주소 복사</button>
+        </div>
+        <div class="space-y-4">
+          <div class="room-card">
+            <div class="font-jua text-xl mb-1">들어온 학생 <span id="dash-count" class="text-amber-300">0</span>명</div>
+            <div id="dash-students"></div>
+          </div>
+          <div id="dash-lobby" class="room-card space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-jua text-lg">한 방 인원</span>
+              <button class="opt-btn size-btn px-3" data-size="2">2명씩</button>
+              <button class="opt-btn size-btn px-3" data-size="3">3명씩</button>
+              <button class="opt-btn size-btn px-3" data-size="4">4명씩</button>
+            </div>
+            <button id="dash-shuffle" class="btn-glossy-dark w-full py-3 rounded-xl font-jua text-xl">🔀 랜덤으로 방 나누기</button>
+            <div id="dash-plan" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+            <button id="dash-start" class="btn-roll w-full py-3 rounded-xl font-jua text-2xl text-white" disabled>▶ 게임 시작</button>
+          </div>
+          <div id="dash-play" class="hidden space-y-3">
+            <div id="dash-rooms" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+            <div id="dash-waiting" class="text-sm text-amber-200"></div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="dash-end" class="btn-glossy-dark py-3 rounded-xl font-jua text-lg">⏹ 모두 끝내기</button>
+              <button id="dash-new" class="btn-roll py-3 rounded-xl font-jua text-lg text-white">🔀 새 판 (다시 섞기)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 학생 대기 화면 -->
+  <div id="student-wait" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
+    <div class="modal-panel rounded-3xl w-full max-w-sm p-6 text-white text-center">
+      <div class="text-6xl mb-2 teacher-bounce">🎒</div>
+      <h2 class="font-jua text-3xl text-amber-300"><span id="wait-name"></span>, 반가워요!</h2>
+      <p class="text-slate-300 mt-2">선생님이 방을 나누고 있어요.<br>잠깐만 기다려 주세요.</p>
+      <p class="text-slate-400 text-sm mt-3">방 번호 <span id="wait-code" class="font-jua text-amber-200"></span></p>
+      <button id="wait-leave" class="btn-glossy-dark mt-4 px-4 py-2 rounded-xl font-jua">나가기</button>
     </div>
   </div>
 
@@ -1512,6 +1643,7 @@
       const pl = buildingPlacement(tileIdx);
       g.position.set(pl.x, pl.y, pl.z);
       g.rotation.y = pl.ry;
+      g.userData.stage = stage; g.userData.color = colorHex;
       scene.add(g);
       buildingGroups[tileIdx] = g;
     }
@@ -1583,6 +1715,7 @@
       const H = box.max.y + 0.05;
       g.position.set(pl.x, pl.y, pl.z);
       g.rotation.y = pl.ry;
+      g.userData.stage = stage; g.userData.color = colorHex;
 
       const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), pl.y + 0.001);
       const mats = [];
@@ -1753,9 +1886,28 @@
       talkTimer = setTimeout(() => stage.classList.add("quiet"), 1600);
       if (teacher) teacher.talking = true;
       sfx.teacher();
+      emit("teacher", { a: "say", text, docked });
     }
     function dockTeacher() {
       document.getElementById("teacher-stage").classList.add("docked");
+      emit("teacher", { a: "dock" });
+    }
+    async function teacherComeTo(p) {
+      emit("teacher", { a: "come", pid: p.id });
+      const tok = playerTokens[p.id];
+      const tp = tok.position;
+      camFocus = new THREE.Vector3(tp.x - 0.3, tp.y - 1.6, tp.z + 0.3);
+      const dir = new THREE.Vector3(teacher.home.x - tp.x, 0, teacher.home.z - tp.z).normalize();
+      await teacherWalkTo(new THREE.Vector3(tp.x + dir.x * 0.75, TILE_H, tp.z + dir.z * 0.75));
+      teacher.faceTo = tp.clone();
+      tok.rotation.y = Math.atan2(teacher.group.position.x - tp.x, teacher.group.position.z - tp.z);
+    }
+    function teacherGoHome() {
+      emit("teacher", { a: "leave" });
+      hideTeacherBubble();
+      teacher.faceTo = null;
+      camFocus = null;
+      teacherWalkTo(teacher.home).then(() => { teacher.group.rotation.y = Math.atan2(1, -1); });
     }
     function hideTeacherBubble() {
       document.getElementById("teacher-stage").classList.add("hidden");
@@ -2138,81 +2290,30 @@
     }
 
     function startGame() {
-      sfx.init();
-      sfx.fanfare();
-
-      playerTokens.forEach(t => scene.remove(t));
-      playerTokens = [];
-      windmillBlades = [];
-      Object.keys(buildingGroups).forEach(k => { scene.remove(buildingGroups[k]); delete buildingGroups[k]; });
-      Object.values(ownerBars).forEach(b => b.visible = false);
-      Object.values(festivalRings).forEach(r => r.visible = false);
-
-      const tiles = {};
-      Object.keys(GOCHANG_PLACES).forEach(k => {
-        tiles[k] = { ...GOCHANG_PLACES[k], index: parseInt(k, 10), owner: null, stage: 0, festival: false };
-      });
-
-      const players = [];
+      online.on = false;
+      const names = [];
       for (let i = 0; i < setupCount; i++) {
         const inputEl = document.getElementById(`pname-${i}`);
-        const name = (inputEl && inputEl.value.trim()) ? inputEl.value.trim() : PLAYER_PRESETS[i].name;
-        players.push({
-          id: i,
-          name,
-          color: PLAYER_PRESETS[i].color,
-          hex: PLAYER_PRESETS[i].hex,
-          avatar: PLAYER_PRESETS[i].avatar,
-          cash: setupCash,
-          pos: 0,
-          prisonTurns: 0,
-          tourReady: false,
-          bankrupt: false,
-          tollFree: 0,
-          pendingKey: false
-        });
-        const tok = createPlayerToken(PLAYER_PRESETS[i].color, PLAYER_PRESETS[i].avatar);
-        scene.add(tok);
-        playerTokens.push(tok);
+        names.push((inputEl && inputEl.value.trim()) ? inputEl.value.trim() : PLAYER_PRESETS[i].name);
       }
-
-      gameState = {
-        players,
-        tiles,
-        currentIdx: 0,
-        turnCount: 1,
-        timeLeft: 20 * 60,
-        timerId: null,
-        busy: false,
-        doubleCount: 0,
-        over: false
-      };
-
-      repositionTokensOnTile(0);
-      camFocus = null;
-      if (teacher) { teacher.group.position.copy(teacher.home); teacher.target = null; hideTeacherBubble(); }
-
-      document.getElementById("setup-modal").classList.add("hidden");
-      document.getElementById("gameover-modal").classList.add("hidden");
-      document.getElementById("hud-layer").classList.remove("hidden");
-
-      updateHUD();
-      startTimer();
-      showToast(`🎲 ${players[0].name}님부터 게임을 시작합니다!`, "#ffd54f");
+      beginGame(makeInitialState(names, setupCash, 20));
+      showToast(`🎲 ${gameState.players[0].name}님부터 게임을 시작합니다!`, "#ffd54f");
     }
 
     function startTimer() {
       if (gameState.timerId) clearInterval(gameState.timerId);
-      gameState.timerId = setInterval(() => {
+      const tick = () => {
         if (gameState.over) return;
-        gameState.timeLeft--;
+        gameState.timeLeft = Math.max(0, Math.ceil((gameState.endAt - Date.now()) / 1000));
         const m = String(Math.floor(gameState.timeLeft / 60)).padStart(2, "0");
         const s = String(gameState.timeLeft % 60).padStart(2, "0");
         document.getElementById("hud-timer").textContent = `${m}:${s}`;
         if (gameState.timeLeft <= 0) {
-          endGame("제한 시간 20분이 모두 종료되었습니다!");
+          endGame("제한 시간이 모두 끝났어요!");
         }
-      }, 1000);
+      };
+      tick();
+      gameState.timerId = setInterval(tick, 1000);
     }
 
     function getTotalAssets(player) {
@@ -2278,15 +2379,22 @@
         ind.innerHTML = `${cur.avatar} <span style="color:${cur.hex}">${cur.name}</span>의 차례`;
         const rollBtn = document.getElementById("btn-roll");
         rollBtn.disabled = gameState.busy;
-        if (cur.tourReady) {
+        if (online.on && gameState.currentIdx !== online.myIdx) {
+          rollBtn.disabled = true;
+          rollBtn.innerHTML = `<span>⏳</span><span>${cur.name} 차례</span>`;
+        } else if (cur.tourReady) {
           rollBtn.innerHTML = `<span>🚌</span><span>고창투어 출발!</span>`;
         } else {
           rollBtn.innerHTML = `<span>🎲</span><span>주사위 굴리기</span>`;
         }
       }
+      if (online.on) {
+        pushState();
+      }
     }
 
     function showToast(msg, color = "#ffffff") {
+      emit("toast", { msg, color });
       const container = document.getElementById("toast-container");
       const el = document.createElement("div");
       el.className = "toast-animate bg-slate-900/92 border border-amber-300/60 px-4 py-2 rounded-2xl shadow-xl font-jua text-sm sm:text-base text-center";
@@ -2311,7 +2419,9 @@
 
     document.getElementById("btn-roll").addEventListener("click", async () => {
       if (gameState.busy || gameState.over) return;
+      if (online.on && gameState.currentIdx !== online.myIdx) return;
       const p = gameState.players[gameState.currentIdx];
+      if (online.on) online.acting = true;
       gameState.busy = true;
       updateHUD();
 
@@ -2335,6 +2445,7 @@
       const sum = d1 + d2;
       const isDouble = (d1 === d2);
 
+      emit("dice", { d1, d2 });
       await roll3DDice(d1, d2);
       showToast(`🎲 ${d1} + ${d2} = ${sum}${isDouble ? " (더블!)" : ""}`, isDouble ? "#fde047" : "#ffffff");
 
@@ -2371,6 +2482,7 @@
     }
 
     async function movePlayerSteps(p, steps) {
+      emit("move", { pid: p.id, steps });
       for (let s = 0; s < steps; s++) {
         const oldPos = p.pos;
         const newPos = (p.pos + 1) % 28;
@@ -2389,6 +2501,7 @@
     }
 
     async function jumpPlayerTo(p, targetIdx, giveSalary = true) {
+      emit("jump", { pid: p.id, to: targetIdx, salary: giveSalary });
       const oldPos = p.pos;
       if (giveSalary && targetIdx < oldPos) {
         p.cash += 20;
@@ -2512,7 +2625,8 @@
 
     function showGoldenKey(p, earnedDouble) {
       return new Promise(resolve => {
-        const card = GOLDEN_KEYS[Math.floor(Math.random() * GOLDEN_KEYS.length)];
+        const cardIdx = Math.floor(Math.random() * GOLDEN_KEYS.length);
+        const card = GOLDEN_KEYS[cardIdx];
         const others = gameState.players.filter(o => o.id !== p.id && !o.bankrupt);
         let result = "";
         if (card.kind === "cash") {
@@ -2536,6 +2650,7 @@
           result = "학원으로 이동";
         }
         sfx.coin();
+        emit("key", { pid: p.id, i: cardIdx, result });
         updateHUD();
         openModal(`
           <div class="gkey-card rounded-3xl p-5 text-center">
@@ -2667,6 +2782,7 @@
         closeModal();
         updateHUD();
         showToast(`🏗️ ${tile.name}에 ${stageLabel} 공사 시작!`, "#fde68a");
+        emit("build", { tile: tile.index, stage: nextStage, color: p.color });
         await constructBuilding(tile.index, nextStage, p.color);
         if (nextStage === 4) {
           sfx.fanfare();
@@ -2684,14 +2800,8 @@
     async function goToAcademy(p) {
       p.prisonTurns = 2;
       updateHUD();
-      const tok = playerTokens[p.id];
-      const tp = tok.position;
-      camFocus = new THREE.Vector3(tp.x - 0.3, tp.y - 1.6, tp.z + 0.3); // 아래쪽 퀴즈 창에 가리지 않게 살짝 위로 보이게
-      // 선생님이 학생 앞까지 걸어옴
-      const dir = new THREE.Vector3(teacher.home.x - tp.x, 0, teacher.home.z - tp.z).normalize();
-      await teacherWalkTo(new THREE.Vector3(tp.x + dir.x * 0.75, TILE_H, tp.z + dir.z * 0.75));
-      teacher.faceTo = tp.clone();
-      tok.rotation.y = Math.atan2(teacher.group.position.x - tp.x, teacher.group.position.z - tp.z);
+      // 선생님이 학생 앞까지 걸어옴 (아래쪽 퀴즈 창에 가리지 않게 카메라를 살짝 아래로)
+      await teacherComeTo(p);
       showTeacherBubble(`${callName(p.name)}, 공부 좀 더 해야겠어! 📚`);
       await new Promise(r => setTimeout(r, 2400));
       dockTeacher();
@@ -2743,10 +2853,7 @@
         render(null, null);
       });
 
-      hideTeacherBubble();
-      teacher.faceTo = null;
-      camFocus = null;
-      teacherWalkTo(teacher.home).then(() => { teacher.group.rotation.y = Math.atan2(1, -1); });
+      teacherGoHome();
       showToast(`✏️ ${p.name}님 학원에서 ${p.prisonTurns}턴 쉬어요.`, "#93c5fd");
       setTimeout(() => nextTurn(false), 600);
     }
@@ -2775,7 +2882,7 @@
         </div>
       `, true);
 
-      const leaveAcademy = () => { if (teacher) { hideTeacherBubble(); teacher.faceTo = null; } camFocus = null; };
+      const leaveAcademy = () => { if (teacher) { hideTeacherBubble(); emit("teacher", { a: "hide" }); teacher.faceTo = null; } camFocus = null; };
       document.getElementById("prison-roll").onclick = async () => {
         closeModal();
         leaveAcademy();
@@ -2823,6 +2930,7 @@
           const idx = parseInt(btn.dataset.idx, 10);
           gameState.tiles[idx].festival = true;
           festivalRings[idx].visible = true;
+          emit("festival", { idx });
           sfx.fanfare();
           spawnConfetti(new THREE.Vector3(tilePositions[idx].x, 1.2, tilePositions[idx].z));
           showToast(`🎡 ${gameState.tiles[idx].name}에서 축제 개최! 통행료 2배!`, "#f472b6");
@@ -2889,6 +2997,11 @@
       gameState.busy = false;
       updateHUD();
       showTurnBanner(gameState.players[gameState.currentIdx]);
+      if (online.on && gameState.currentIdx !== online.myIdx) {
+        online.acting = false;
+        gameState.busy = true;
+        updateHUD();
+      }
     }
 
     function showTurnBanner(p) {
@@ -2900,7 +3013,10 @@
     }
 
     function endGame(reason) {
+      if (gameState.endShown) return;
+      gameState.endShown = true;
       gameState.over = true;
+      if (isActing()) { pushState(); emit("end", { reason }); online.acting = false; }
       if (gameState.timerId) clearInterval(gameState.timerId);
       sfx.fanfare();
 
@@ -2959,14 +3075,657 @@
       };
     });
     document.getElementById("btn-restart").addEventListener("click", () => {
+      if (online.on) {
+        document.getElementById("gameover-modal").classList.add("hidden");
+        document.getElementById("gameover-modal").classList.remove("flex");
+        document.getElementById("student-wait").classList.remove("hidden");
+        return;
+      }
       document.getElementById("gameover-modal").classList.add("hidden");
       document.getElementById("hud-layer").classList.add("hidden");
       document.getElementById("setup-modal").classList.remove("hidden");
     });
 
+    // =========================================================================
+    // 6. ONLINE: 교사가 방을 만들고 학생이 QR로 들어오기 (Firebase / 탭 테스트 모드)
+    // =========================================================================
+    const URLQ = new URLSearchParams(location.search);
+    const LOCAL_TEST = URLQ.has("local");             // 같은 컴퓨터 여러 탭 테스트
+    const MULTI_TAB = LOCAL_TEST || URLQ.has("multi"); // 탭마다 다른 사람으로 취급
+    const idStore = MULTI_TAB ? sessionStorage : localStorage;
+
+    const online = {
+      on: false, role: null, net: null, me: null, code: null,
+      game: 0, rid: null, myIdx: -1, acting: false, lastPushed: "",
+      unsubs: [], logUnsub: null, teacherUnsubs: []
+    };
+    const isActing = () => online.on && online.acting;
+
+    function cleanName(s) {
+      return String(s || "").replace(/[<>&"'`\\]/g, "").trim().slice(0, 6) || "친구";
+    }
+    function getMyId() {
+      try {
+        let id = idStore.getItem("gm-id");
+        if (!id) { id = "u" + Math.random().toString(36).slice(2, 10); idStore.setItem("gm-id", id); }
+        return id;
+      } catch (e) { return "u" + Math.random().toString(36).slice(2, 10); }
+    }
+    function saveSession(obj) { try { idStore.setItem("gm-session", JSON.stringify(obj)); } catch (e) {} }
+    function loadSession() { try { return JSON.parse(idStore.getItem("gm-session") || "null"); } catch (e) { return null; } }
+    function clearSession() { try { idStore.removeItem("gm-session"); } catch (e) {} }
+
+    function loadScript(src) {
+      return new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = src; s.onload = res; s.onerror = () => rej(new Error("load " + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    // ---------- Firebase Realtime Database ----------
+    async function makeFirebaseNet() {
+      const cfg = window.FIREBASE_CONFIG;
+      if (!cfg || !cfg.apiKey || !cfg.databaseURL) throw new Error("NO_CONFIG");
+      const v = "10.12.2";
+      if (!window.firebase) {
+        await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js`);
+        await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-auth-compat.js`);
+        await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-database-compat.js`);
+      }
+      if (!firebase.apps.length) firebase.initializeApp(cfg);
+      if (!firebase.auth().currentUser) await firebase.auth().signInAnonymously();
+      const db = firebase.database();
+      return {
+        get: p => db.ref(p).once("value").then(s => s.val()),
+        set: (p, v) => db.ref(p).set(v),
+        update: (p, v) => db.ref(p).update(v),
+        remove: p => db.ref(p).remove(),
+        push: (p, v) => db.ref(p).push(v),
+        on(p, cb) {
+          const r = db.ref(p), h = s => cb(s.val());
+          r.on("value", h);
+          return () => r.off("value", h);
+        },
+        onNewChild(p, cb) {
+          const r = db.ref(p);
+          let off = () => {}, dead = false;
+          r.orderByKey().limitToLast(1).once("value").then(s => {
+            if (dead) return;
+            let last = null;
+            s.forEach(c => { last = c.key; });
+            const q = last ? r.orderByKey().startAt(last) : r.orderByKey();
+            const h = c => { if (c.key !== last) cb(c.key, c.val()); };
+            q.on("child_added", h);
+            off = () => q.off("child_added", h);
+          });
+          return () => { dead = true; off(); };
+        }
+      };
+    }
+
+    // ---------- 탭 테스트용 가짜 서버 (localStorage + storage 이벤트) ----------
+    function makeLocalNet() {
+      const KEY = "gm-localnet";
+      const listeners = new Set();
+      const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } };
+      const parts = p => p.split("/").filter(Boolean);
+      const getAt = (root, p) => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), root);
+      const overlap = (a, b) => a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
+      const fire = path => listeners.forEach(l => { if (overlap(l.path, path)) l.run(); });
+      // 다른 탭이 localStorage를 바꾸면 storage 이벤트가 옴 (값이 저장된 뒤라 항상 최신)
+      addEventListener("storage", e => { if (e.key === KEY) listeners.forEach(l => l.run()); });
+      function write(p, fn) {
+        const root = read();
+        const ks = parts(p);
+        let o = root;
+        for (let i = 0; i < ks.length - 1; i++) { if (typeof o[ks[i]] !== "object" || o[ks[i]] === null) o[ks[i]] = {}; o = o[ks[i]]; }
+        fn(o, ks[ks.length - 1]);
+        localStorage.setItem(KEY, JSON.stringify(root));
+        setTimeout(() => fire(p), 0);
+      }
+      let n = 0;
+      return {
+        get: async p => { const v = getAt(read(), p); return v === undefined ? null : JSON.parse(JSON.stringify(v)); },
+        set: async (p, v) => write(p, (o, k) => { if (v === null) delete o[k]; else o[k] = v; }),
+        update: async (p, v) => write(p, (o, k) => { o[k] = Object.assign(o[k] || {}, v); }),
+        remove: async p => write(p, (o, k) => { delete o[k]; }),
+        push: async (p, v) => {
+          const key = Date.now().toString(36).padStart(9, "0") + (n++).toString(36).padStart(3, "0") + Math.random().toString(36).slice(2, 5);
+          await write(p + "/" + key, (o, k) => { o[k] = v; });
+          return key;
+        },
+        on(p, cb) {
+          const l = { path: p, run: () => { const v = getAt(read(), p); cb(v === undefined ? null : v); } };
+          listeners.add(l); l.run();
+          return () => listeners.delete(l);
+        },
+        onNewChild(p, cb) {
+          const seen = new Set(Object.keys(getAt(read(), p) || {}));
+          const l = { path: p, run: () => {
+            const obj = getAt(read(), p) || {};
+            Object.keys(obj).sort().forEach(k => { if (!seen.has(k)) { seen.add(k); cb(k, obj[k]); } });
+          } };
+          listeners.add(l);
+          return () => listeners.delete(l);
+        }
+      };
+    }
+
+    async function connectNet() {
+      if (online.net) return online.net;
+      online.net = LOCAL_TEST ? makeLocalNet() : await makeFirebaseNet();
+      online.me = getMyId();
+      return online.net;
+    }
+    function onlineError(e) {
+      const msg = String(e && e.message || e) === "NO_CONFIG"
+        ? "온라인 방을 쓰려면 Firebase 설정이 필요해요. (firebase-config.js)"
+        : "서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.";
+      document.querySelectorAll(".online-msg").forEach(el => { el.textContent = msg; el.classList.remove("hidden"); });
+      console.error(e);
+    }
+    const P = {
+      cls: () => `classes/${online.code}`,
+      meta: () => `classes/${online.code}/meta`,
+      students: () => `classes/${online.code}/students`,
+      assign: id => `classes/${online.code}/assign/${id}`,
+      rooms: g => `classes/${online.code}/rooms/${g}`,
+      room: (g, r) => `classes/${online.code}/rooms/${g}/${r}`,
+      log: (g, r) => `classes/${online.code}/logs/${g}/${r}`
+    };
+
+    function joinUrl(code) {
+      const u = new URL(location.href);
+      u.search = "";
+      u.hash = "";
+      u.searchParams.set("join", code);
+      if (LOCAL_TEST) u.searchParams.set("local", "1");
+      return u.toString();
+    }
+
+    // ---------- 게임 상태 직렬화 / 적용 ----------
+    function makeInitialState(names, cash, minutes) {
+      const tiles = {};
+      Object.keys(GOCHANG_PLACES).forEach(k => { tiles[k] = [null, 0, false]; });
+      return {
+        players: names.map((n, i) => ({
+          id: i, name: cleanName(n), color: PLAYER_PRESETS[i].color, hex: PLAYER_PRESETS[i].hex,
+          avatar: PLAYER_PRESETS[i].avatar, cash, pos: 0, prisonTurns: 0, tourReady: false,
+          bankrupt: false, tollFree: 0, pendingKey: false
+        })),
+        tiles, currentIdx: 0, turnCount: 1, doubleCount: 0, over: false,
+        endAt: Date.now() + minutes * 60000
+      };
+    }
+    function serializeState() {
+      const tiles = {};
+      Object.values(gameState.tiles).forEach(t => { tiles[t.index] = [t.owner, t.stage, !!t.festival]; });
+      return {
+        players: gameState.players, tiles, currentIdx: gameState.currentIdx,
+        turnCount: gameState.turnCount, doubleCount: gameState.doubleCount,
+        over: gameState.over, endAt: gameState.endAt
+      };
+    }
+    function syncVisuals() {
+      Object.values(gameState.tiles).forEach(t => {
+        const owner = t.owner === null || t.owner === undefined ? null : gameState.players[t.owner];
+        const bar = ownerBars[t.index];
+        if (owner && t.stage > 0) { bar.material.color.setHex(owner.color); bar.material.emissive.setHex(owner.color); bar.visible = true; }
+        else bar.visible = false;
+        festivalRings[t.index].visible = !!t.festival && t.stage > 0;
+        const g = buildingGroups[t.index];
+        const shown = g ? g.userData.stage || 0 : 0;
+        if (shown !== t.stage || (g && owner && g.userData.color !== owner.color)) {
+          updateTileBuilding(t.index, owner ? t.stage : 0, owner ? owner.color : 0xffffff);
+        }
+      });
+      playerTokens.forEach((tok, i) => { const p = gameState.players[i]; tok.visible = !!p && !p.bankrupt; });
+      for (let i = 0; i < 28; i++) repositionTokensOnTile(i);
+    }
+    function applyState(s, by) {
+      const prevIdx = gameState.currentIdx;
+      gameState.players = s.players.map(p => ({ ...p, name: cleanName(p.name) }));
+      Object.entries(s.tiles).forEach(([k, v]) => {
+        const t = gameState.tiles[k];
+        if (!t) return;
+        t.owner = v[0] === undefined ? null : v[0]; t.stage = v[1] || 0; t.festival = !!v[2];
+      });
+      gameState.currentIdx = s.currentIdx;
+      gameState.turnCount = s.turnCount;
+      gameState.doubleCount = s.doubleCount || 0;
+      gameState.endAt = s.endAt;
+      syncVisuals();
+
+      const mine = online.on && s.currentIdx === online.myIdx;
+      if (online.acting && !mine && by !== online.me) {
+        // 선생님이 차례를 넘겼을 때: 하던 일을 정리
+        online.acting = false;
+        closeModal(); hideTeacherBubble(); camFocus = null;
+      }
+      if (!online.acting) gameState.busy = !mine;
+      updateHUD();
+      const cur = gameState.players[s.currentIdx];
+      if (prevIdx !== s.currentIdx && cur && !s.over) {
+        showTurnBanner(cur);
+        if (mine) { sfx.fanfare(); showToast("🎲 내 차례예요! 주사위를 굴려요.", "#fde047"); }
+      }
+      if (s.over && !gameState.over) endGame("게임이 끝났어요!");
+    }
+
+    // 내 차례에 하는 일을 방 친구들에게 알리기
+    function emit(t, d) {
+      if (!isActing()) return;
+      online.net.push(P.log(online.game, online.rid), { t, d: JSON.stringify(d), by: online.me, at: Date.now() });
+    }
+    function pushState() {
+      if (!isActing()) return;
+      const s = serializeState();
+      const str = JSON.stringify(s);
+      if (str === online.lastPushed) return;
+      online.lastPushed = str;
+      online.net.set(P.room(online.game, online.rid) + "/state", str);
+      emit("state", s);
+    }
+
+    // ---------- 다른 친구 차례 다시 보여주기 ----------
+    const replayQueue = [];
+    let replaying = false;
+    function enqueueEvent(ev) {
+      replayQueue.push(ev);
+      if (!replaying) drainQueue();
+    }
+    async function drainQueue() {
+      replaying = true;
+      while (replayQueue.length) {
+        const ev = replayQueue.shift();
+        try { await applyEvent(ev); } catch (e) { console.error(e); }
+      }
+      replaying = false;
+    }
+    const PL = id => gameState.players[id];
+    async function applyEvent(ev) {
+      const d = typeof ev.d === "string" ? JSON.parse(ev.d) : ev.d;
+      switch (ev.t) {
+        case "dice": await roll3DDice(d.d1, d.d2); break;
+        case "move": await movePlayerSteps(PL(d.pid), d.steps); break;
+        case "jump": await jumpPlayerTo(PL(d.pid), d.to, d.salary); break;
+        case "build": await constructBuilding(d.tile, d.stage, d.color); break;
+        case "toast": showToast(d.msg, d.color); break;
+        case "festival":
+          sfx.fanfare();
+          spawnConfetti(new THREE.Vector3(tilePositions[d.idx].x, 1.2, tilePositions[d.idx].z));
+          break;
+        case "key": await showGoldenKeyView(GOLDEN_KEYS[d.i], d.result, PL(d.pid)); break;
+        case "teacher":
+          if (d.a === "come") await teacherComeTo(PL(d.pid));
+          else if (d.a === "say") showTeacherBubble(d.text, d.docked);
+          else if (d.a === "dock") dockTeacher();
+          else if (d.a === "hide") hideTeacherBubble();
+          else if (d.a === "leave") teacherGoHome();
+          break;
+        case "state": applyState(d, ev.by); break;
+        case "end": if (!gameState.over) endGame(d.reason); break;
+      }
+    }
+    function showGoldenKeyView(card, result, p) {
+      openModal(`
+        <div class="gkey-card rounded-3xl p-5 text-center">
+          <div class="gkey-label font-jua text-sm mb-2">🔑 ${p ? p.name : ""}의 황금열쇠</div>
+          <div class="text-6xl mb-2">${card.icon}</div>
+          <h3 class="font-jua text-3xl text-amber-900 mb-2">${card.title}</h3>
+          <p class="text-amber-950 text-base leading-snug mb-3">${card.text}</p>
+          <div class="inline-block bg-white/70 text-amber-900 font-jua text-xl px-4 py-1 rounded-full">${result}</div>
+        </div>`);
+      sfx.coin();
+      return new Promise(r => setTimeout(() => { closeModal(); r(); }, 2600));
+    }
+
+    // ---------- 공통: 게임 화면 시작 ----------
+    function resetBoard() {
+      playerTokens.forEach(t => scene.remove(t));
+      playerTokens = [];
+      windmillBlades = [];
+      Object.keys(buildingGroups).forEach(k => { scene.remove(buildingGroups[k]); delete buildingGroups[k]; });
+      Object.values(ownerBars).forEach(b => b.visible = false);
+      Object.values(festivalRings).forEach(r => r.visible = false);
+      camFocus = null;
+      if (teacher) { teacher.group.position.copy(teacher.home); teacher.target = null; hideTeacherBubble(); }
+      replayQueue.length = 0;
+    }
+    function beginGame(snap) {
+      sfx.init();
+      sfx.fanfare();
+      resetBoard();
+      const tiles = {};
+      Object.keys(GOCHANG_PLACES).forEach(k => {
+        tiles[k] = { ...GOCHANG_PLACES[k], index: parseInt(k, 10), owner: null, stage: 0, festival: false };
+      });
+      gameState = {
+        players: [], tiles, currentIdx: 0, turnCount: 1, timeLeft: 0, timerId: gameState.timerId,
+        busy: false, doubleCount: 0, over: false, endAt: snap.endAt, endShown: false
+      };
+      snap.players.forEach(p => {
+        const tok = createPlayerToken(p.color, p.avatar);
+        scene.add(tok);
+        playerTokens.push(tok);
+      });
+      document.getElementById("setup-modal").classList.add("hidden");
+      document.getElementById("gameover-modal").classList.add("hidden");
+      document.getElementById("gameover-modal").classList.remove("flex");
+      document.getElementById("student-wait").classList.add("hidden");
+      document.getElementById("hud-layer").classList.remove("hidden");
+      document.getElementById("btn-quit").classList.toggle("hidden", online.on);
+      gameState.currentIdx = -1;
+      applyState(snap, null);
+      if (!online.on) gameState.busy = false;
+      updateHUD();
+      startTimer();
+    }
+
+    // ---------- 선생님 ----------
+    function splitRooms(ids, size) {
+      const a = ids.slice();
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+      let n = Math.max(1, Math.ceil(a.length / size));
+      if (n > 1 && Math.floor(a.length / n) < 2) n--;
+      const rooms = Array.from({ length: n }, () => []);
+      a.forEach((id, i) => rooms[i % n].push(id));
+      return rooms;
+    }
+
+    const T = { meta: null, students: {}, rooms: {}, plan: null };
+    async function teacherCreate(settings) {
+      try {
+        const net = await connectNet();
+        let code;
+        for (let i = 0; i < 20; i++) {
+          code = String(1000 + Math.floor(Math.random() * 9000));
+          if (!(await net.get(`classes/${code}/meta`))) break;
+        }
+        online.code = code;
+        await net.set(P.meta(), { teacher: online.me, game: 1, phase: "lobby", ...settings, created: Date.now() });
+        saveSession({ role: "teacher", code });
+        openTeacherDash();
+      } catch (e) { onlineError(e); }
+    }
+    async function openTeacherDash() {
+      online.role = "teacher";
+      document.getElementById("setup-modal").classList.add("hidden");
+      document.getElementById("teacher-dash").classList.remove("hidden");
+      const net = online.net;
+      online.teacherUnsubs.forEach(u => u());
+      let roomsGame = null, roomsUnsub = null;
+      online.teacherUnsubs = [
+        net.on(P.meta(), m => {
+          T.meta = m;
+          if (!m) return;
+          if (roomsGame !== m.game) {
+            if (roomsUnsub) roomsUnsub();
+            roomsGame = m.game;
+            T.rooms = {};
+            roomsUnsub = net.on(P.rooms(m.game), r => { T.rooms = r || {}; renderDash(); });
+          }
+          renderDash();
+        }),
+        () => roomsUnsub && roomsUnsub(),
+        net.on(P.students(), s => { T.students = s || {}; renderDash(); })
+      ];
+      const url = joinUrl(online.code);
+      const qrBox = document.getElementById("dash-qr");
+      qrBox.innerHTML = "";
+      if (window.QRCode) new QRCode(qrBox, { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+      else qrBox.textContent = "QR을 불러오지 못했어요";
+      document.getElementById("dash-code").textContent = online.code;
+      document.getElementById("dash-url").textContent = url;
+    }
+    function renderDash() {
+      const m = T.meta;
+      if (!m) return;
+      const studs = Object.entries(T.students).sort((a, b) => a[1].at - b[1].at);
+      const nameOf = id => cleanName(T.students[id] && T.students[id].name);
+      document.getElementById("dash-count").textContent = studs.length;
+      document.getElementById("dash-students").innerHTML = studs.length
+        ? studs.map(([id, s]) => `<span class="stu-chip">${cleanName(s.name)}<button class="stu-x" data-id="${id}" aria-label="내보내기">×</button></span>`).join("")
+        : `<span class="text-slate-400 text-sm">QR을 찍고 들어온 학생이 여기에 보여요.</span>`;
+      document.querySelectorAll(".stu-x").forEach(b => b.onclick = () => online.net.remove(`${P.students()}/${b.dataset.id}`));
+
+      const lobby = m.phase === "lobby";
+      document.getElementById("dash-lobby").classList.toggle("hidden", !lobby);
+      document.getElementById("dash-play").classList.toggle("hidden", lobby);
+      document.querySelectorAll(".size-btn").forEach(b => setPicked(b, +b.dataset.size === (m.size || 4)));
+
+      if (lobby) {
+        const plan = T.plan && T.plan.filter(r => r.length);
+        document.getElementById("dash-plan").innerHTML = plan
+          ? plan.map((r, i) => `<div class="room-card"><div class="font-jua text-amber-300 mb-1">${i + 1}번 방 · ${r.length}명</div>${r.map((id, k) => `<div>${PLAYER_PRESETS[k].avatar} ${nameOf(id)}</div>`).join("")}</div>`).join("")
+          : `<div class="text-slate-400 text-sm">‘랜덤으로 방 나누기’를 누르면 방이 정해져요.</div>`;
+        document.getElementById("dash-start").disabled = !plan || !plan.length || plan.some(r => r.length < 2);
+      } else {
+        const rooms = Object.entries(T.rooms).sort((a, b) => a[0].localeCompare(b[0]));
+        document.getElementById("dash-rooms").innerHTML = rooms.map(([rid, r]) => {
+          let s = null;
+          try { s = JSON.parse(r.state); } catch (e) {}
+          if (!s) return "";
+          const rows = s.players.map(p => {
+            let assets = p.cash;
+            Object.entries(s.tiles).forEach(([k, v]) => { if (v[0] === p.id) for (let st = 1; st <= v[1]; st++) assets += getBuildCost(GOCHANG_PLACES[k].price, st); });
+            return { p, assets };
+          }).sort((a, b) => b.assets - a.assets);
+          return `<div class="room-card">
+            <div class="flex items-center justify-between mb-1"><span class="font-jua text-amber-300">${rid.replace("r", "")}번 방</span>
+            <span class="text-xs text-slate-400">${s.over ? "끝" : `${s.turnCount}턴`}</span></div>
+            ${rows.map(({ p, assets }, k) => `<div class="flex justify-between ${p.id === s.currentIdx && !s.over ? "text-amber-200 font-bold" : ""}">
+              <span>${["🥇", "🥈", "🥉", "4."][k]} ${p.avatar} ${cleanName(p.name)}${p.bankrupt ? " (파산)" : ""}${p.id === s.currentIdx && !s.over ? " 🎲" : ""}</span><span>${assets}만</span></div>`).join("")}
+            ${s.over ? "" : `<button class="skip-btn btn-glossy-dark mt-2 w-full py-1.5 rounded-lg text-sm" data-rid="${rid}">⏭ 차례 넘기기</button>`}
+          </div>`;
+        }).join("");
+        document.querySelectorAll(".skip-btn").forEach(b => b.onclick = () => teacherSkip(b.dataset.rid));
+        const waiting = studs.filter(([id]) => !Object.values(T.rooms).some(r => (r.members || []).includes(id)));
+        document.getElementById("dash-waiting").textContent = waiting.length
+          ? `기다리는 학생: ${waiting.map(([, s]) => cleanName(s.name)).join(", ")} → ‘새 판’을 누르면 함께 섞여요.`
+          : "";
+      }
+    }
+    function setPicked(btn, on) {
+      btn.classList.toggle("picked", on);
+    }
+    async function teacherStart() {
+      const m = T.meta;
+      const plan = T.plan.filter(r => r.length);
+      const net = online.net;
+      const game = m.game;
+      const updates = [];
+      plan.forEach((members, i) => {
+        const rid = "r" + (i + 1);
+        const names = members.map(id => T.students[id] ? T.students[id].name : "친구");
+        const snap = makeInitialState(names, m.cash || 200, m.minutes || 20);
+        updates.push(net.set(P.room(game, rid), { members, state: JSON.stringify(snap) }));
+        members.forEach(id => updates.push(net.set(P.assign(id), { game, rid })));
+      });
+      await Promise.all(updates);
+      await net.update(P.meta(), { phase: "playing" });
+      T.plan = null;
+    }
+    async function teacherSkip(rid) {
+      const r = T.rooms[rid];
+      const s = JSON.parse(r.state);
+      let tries = 0;
+      do { s.currentIdx = (s.currentIdx + 1) % s.players.length; tries++; } while (s.players[s.currentIdx].bankrupt && tries <= 4);
+      if (s.currentIdx === 0) s.turnCount++;
+      s.doubleCount = 0;
+      const str = JSON.stringify(s);
+      await online.net.set(P.room(T.meta.game, rid) + "/state", str);
+      await online.net.push(P.log(T.meta.game, rid), { t: "state", d: str, by: online.me, at: Date.now() });
+    }
+    async function teacherEndAll() {
+      const g = T.meta.game;
+      await Promise.all(Object.entries(T.rooms).map(async ([rid, r]) => {
+        const s = JSON.parse(r.state);
+        if (s.over) return;
+        s.over = true;
+        await online.net.set(P.room(g, rid) + "/state", JSON.stringify(s));
+        await online.net.push(P.log(g, rid), { t: "end", d: JSON.stringify({ reason: "선생님이 게임을 마쳤어요. 수고했어요!" }), by: online.me, at: Date.now() });
+      }));
+    }
+    async function teacherNewRound() {
+      const g = (T.meta.game || 1) + 1;
+      T.plan = null;
+      await online.net.update(P.meta(), { game: g, phase: "lobby" });
+    }
+
+    // ---------- 학생 ----------
+    async function studentJoin(code, name) {
+      try {
+        const net = await connectNet();
+        const meta = await net.get(`classes/${code}/meta`);
+        if (!meta) {
+          document.querySelectorAll(".online-msg").forEach(el => { el.textContent = "그 번호의 방이 없어요. 선생님 화면의 번호를 확인해 주세요."; el.classList.remove("hidden"); });
+          return;
+        }
+        online.code = code;
+        online.role = "student";
+        await net.set(`${P.students()}/${online.me}`, { name: cleanName(name), at: Date.now() });
+        saveSession({ role: "student", code, name: cleanName(name) });
+        studentWait(cleanName(name));
+      } catch (e) { onlineError(e); }
+    }
+    function studentWait(name) {
+      document.getElementById("setup-modal").classList.add("hidden");
+      const w = document.getElementById("student-wait");
+      w.classList.remove("hidden");
+      document.getElementById("wait-name").textContent = name;
+      document.getElementById("wait-code").textContent = online.code;
+      const net = online.net;
+      online.unsubs.forEach(u => u());
+      let meta = null, assign = null;
+      const check = () => {
+        if (!meta) return;
+        if (assign && assign.game === meta.game) {
+          if (!(online.on && online.game === assign.game && online.rid === assign.rid)) enterRoom(assign.game, assign.rid);
+        } else if (online.on) {
+          leaveRoom();
+        }
+      };
+      online.unsubs = [
+        net.on(P.meta(), m => { meta = m; check(); }),
+        net.on(P.assign(online.me), a => { assign = a; check(); }),
+        net.on(`${P.students()}/${online.me}`, s => {
+          if (s === null && online.role === "student") {
+            // 선생님이 내보냈을 때
+            leaveRoom();
+            clearSession();
+            w.classList.add("hidden");
+            document.getElementById("setup-modal").classList.remove("hidden");
+            showMode("student");
+            document.querySelectorAll(".online-msg").forEach(el => { el.textContent = "방에서 나왔어요. 다시 들어가려면 번호와 이름을 입력해요."; el.classList.remove("hidden"); });
+            online.unsubs.forEach(u => u()); online.unsubs = [];
+          }
+        })
+      ];
+    }
+    async function enterRoom(game, rid) {
+      const net = online.net;
+      const room = await net.get(P.room(game, rid));
+      if (!room) return;
+      if (online.logUnsub) online.logUnsub();
+      online.on = true;
+      online.game = game; online.rid = rid;
+      online.myIdx = (room.members || []).indexOf(online.me);
+      online.acting = false; online.lastPushed = "";
+      beginGame(JSON.parse(room.state));
+      online.logUnsub = net.onNewChild(P.log(game, rid), (k, ev) => {
+        if (ev.by === online.me) return;
+        enqueueEvent(ev);
+      });
+    }
+    function leaveRoom() {
+      if (online.logUnsub) { online.logUnsub(); online.logUnsub = null; }
+      online.on = false; online.acting = false; online.rid = null;
+      if (gameState.timerId) clearInterval(gameState.timerId);
+      closeModal();
+      document.getElementById("hud-layer").classList.add("hidden");
+      document.getElementById("gameover-modal").classList.add("hidden");
+      document.getElementById("gameover-modal").classList.remove("flex");
+      document.getElementById("student-wait").classList.remove("hidden");
+      resetBoard();
+    }
+
+    // ---------- 시작 화면 모드 ----------
+    function showMode(mode) {
+      ["local", "teacher", "student"].forEach(m => {
+        document.getElementById("panel-" + m).classList.toggle("hidden", m !== mode);
+      });
+      document.querySelectorAll(".mode-btn").forEach(b => setPicked(b, b.dataset.mode === mode));
+      document.querySelectorAll(".online-msg").forEach(el => el.classList.add("hidden"));
+    }
+    function initOnlineUI() {
+      document.querySelectorAll(".mode-btn").forEach(b => b.onclick = () => showMode(b.dataset.mode));
+      const tset = { size: 4, cash: 200, minutes: 20 };
+      document.querySelectorAll("[data-tset]").forEach(b => b.onclick = () => {
+        const key = b.dataset.tset;
+        tset[key] = +b.dataset.val;
+        document.querySelectorAll(`[data-tset="${key}"]`).forEach(x => setPicked(x, x === b));
+      });
+      document.getElementById("btn-create-room").onclick = () => teacherCreate(tset);
+      document.getElementById("btn-join-room").onclick = () => {
+        const code = document.getElementById("join-code").value.replace(/\D/g, "");
+        const name = document.getElementById("join-name").value;
+        if (code.length !== 4) { document.querySelectorAll(".online-msg").forEach(el => { el.textContent = "방 번호 4자리를 입력해요."; el.classList.remove("hidden"); }); return; }
+        if (!name.trim()) { document.querySelectorAll(".online-msg").forEach(el => { el.textContent = "이름을 입력해요."; el.classList.remove("hidden"); }); return; }
+        studentJoin(code, name);
+      };
+      document.querySelectorAll(".size-btn").forEach(b => b.onclick = () => online.net.update(P.meta(), { size: +b.dataset.size }));
+      document.getElementById("dash-shuffle").onclick = () => {
+        const ids = Object.keys(T.students);
+        T.plan = splitRooms(ids, (T.meta && T.meta.size) || 4);
+        sfx.dice();
+        renderDash();
+      };
+      document.getElementById("dash-start").onclick = teacherStart;
+      document.getElementById("dash-end").onclick = teacherEndAll;
+      document.getElementById("dash-new").onclick = teacherNewRound;
+      document.getElementById("dash-copy").onclick = async () => {
+        try { await navigator.clipboard.writeText(joinUrl(online.code)); document.getElementById("dash-copy").textContent = "복사했어요!"; }
+        catch (e) { document.getElementById("dash-copy").textContent = "주소를 길게 눌러 복사해요"; }
+      };
+      document.getElementById("dash-close").onclick = () => {
+        clearSession();
+        online.teacherUnsubs.forEach(u => u());
+        location.href = location.pathname + (LOCAL_TEST ? "?local=1" : "");
+      };
+      document.getElementById("wait-leave").onclick = async () => {
+        try { await online.net.remove(`${P.students()}/${online.me}`); } catch (e) {}
+        clearSession();
+        location.href = location.pathname + (LOCAL_TEST ? "?local=1" : "");
+      };
+
+      // QR로 들어온 경우 / 이전 방으로 돌아가기
+      const join = URLQ.get("join");
+      const saved = loadSession();
+      if (join) {
+        showMode("student");
+        document.getElementById("join-code").value = join.replace(/\D/g, "").slice(0, 4);
+        if (saved && saved.role === "student" && saved.code === join) studentJoin(saved.code, saved.name);
+        else setTimeout(() => document.getElementById("join-name").focus(), 300);
+      } else if (saved && saved.role === "teacher") {
+        connectNet().then(async net => {
+          const meta = await net.get(`classes/${saved.code}/meta`);
+          if (meta && meta.teacher === online.me) { online.code = saved.code; openTeacherDash(); }
+          else clearSession();
+        }).catch(onlineError);
+      } else if (saved && saved.role === "student") {
+        showMode("student");
+        studentJoin(saved.code, saved.name);
+      } else {
+        showMode("local");
+      }
+    }
+
     window.onload = () => {
       initThree();
       initSetupUI();
+      initOnlineUI();
     };
   </script>
 </body>
