@@ -1,0 +1,172 @@
+# 고창의 마블 3D · 인수인계 문서
+
+다른 대화방(새 Claude 세션, 다른 컴퓨터)에서 이 프로젝트를 이어서 작업하기 위한 문서입니다.
+마지막 정리: 2026-12-21
+
+## 새 대화방에서 시작하는 법
+
+1. 저장소를 받습니다.
+
+   ```powershell
+   git clone https://github.com/buksori123-lab/gochang-marble.git
+   ```
+
+2. 받은 폴더를 Claude Code에서 열고, 아래 문장을 그대로 붙여 넣습니다.
+
+   > 이 저장소는 초등학생용 고창 관광 보드게임 "고창의 마블 3D"야. 먼저 HANDOFF.md와 README.md를 읽고 구조를 파악해 줘. 그다음 내가 요청하는 기능을 이어서 만들어 줘. 수정이 끝나면 `?local=1` 여러 탭으로 시험하고, 커밋하고 main에 푸시해 줘.
+
+## 바로가기
+
+| 항목 | 주소 |
+|---|---|
+| 실제 게임 (수업용) | https://buksori123-lab.github.io/gochang-marble/ |
+| 깃허브 저장소 | https://github.com/buksori123-lab/gochang-marble |
+| Firebase 콘솔 | https://console.firebase.google.com/project/gochang-marble |
+| Claude 아티팩트 (한 기기 모드만 동작) | https://claude.ai/artifact/HEmBLnoHTVJdGsh3ACMqEz |
+
+- 깃허브 페이지는 main 브랜치의 루트 폴더에서 배포됩니다. 푸시하고 1~2분 뒤에 반영됩니다.
+- Firebase 프로젝트 ID는 `gochang-marble`이고, 무료 Spark 요금제입니다.
+
+## 파일
+
+| 파일 | 내용 |
+|---|---|
+| `index.html` | 게임 전체 (HTML + CSS + JS, 약 4000줄). 빌드 과정은 없습니다. |
+| `firebase-config.js` | Firebase 웹 설정값. 웹에 공개해도 되는 값입니다. |
+| `README.md` | 사용자용 설명: 규칙, 온라인 방 사용법, Firebase 설정 순서 |
+| `HANDOFF.md` | 이 문서 |
+| `.gitignore` | `.claude/`, `gochang_original.html` 제외 |
+
+사용하는 외부 라이브러리는 모두 CDN에서 불러옵니다.
+- three.js r128 (cdnjs)
+- Tailwind (CDN)
+- qrcodejs 1.0.0 (cdnjs)
+- Firebase compat SDK 10.12.2 (gstatic). 설정값이 있을 때만 불러옵니다.
+- Google Fonts: Jua, Noto Sans KR
+
+## index.html 구조
+
+번호는 코드 안의 큰 구역 주석입니다. 줄 번호는 바뀔 수 있으니 주석 제목으로 찾으세요.
+
+1. **게임 데이터**
+   - `GOCHANG_PLACES`: 칸 28개 중 명소 24곳
+   - `CORNERS`, `PLAYER_PRESETS` (4명의 색과 동물 아바타)
+   - `GOLDEN_KEYS`: 황금열쇠 15장
+   - `makeQuiz`, `getBuildCost`, `getToll`
+2. **소리**: `SoundFX`가 Web Audio로 소리를 직접 만듭니다. 소리 파일은 없습니다.
+3. **3D 장면**: `initThree`, 보드와 칸 만들기, 카메라
+4. **3D 모델**
+   - 말: `createPlayerToken`
+   - 건물: `createBuildingMesh` (1~4단계), 랜드마크
+   - 공사 연출: `constructBuilding`. 비계와 크레인이 나오고, clipping plane으로 한 층씩 올라갑니다.
+   - 학원 선생님: `createTeacher`, `teacherWalkTo`, `showTeacherBubble`. 화면 가운데에 SVG로 크게 나옵니다.
+   - 배경: `buildScenery`, `animate` 루프
+5. **게임 진행**
+   - `gameState`, `startGame`, `startTurn`, `executeDiceRoll`, `movePlayerSteps`, `handleLanding`
+   - 화면에 뜨는 창: `showGoldenKey`, `showBuyUpgradeModal`, `goToAcademy`, `showPrisonModal`, `showFestivalPicker`, `showTourPicker`
+   - 차례 넘기기와 끝내기: `nextTurn`, `endGame`
+6. **온라인** (아래 "온라인 구조" 참고)
+
+### 꼭 알아야 할 함정
+
+- 건물 공사가 끝나면 `material.clippingPlanes = []`로 설정합니다. `null`로 두면 three r128이 매 프레임 오류를 내며 화면이 멈춥니다.
+- 창 크기가 0이면 카메라 값이 NaN이 됩니다. `onResize`가 이 경우를 막고 있습니다.
+- 애니메이션은 화면의 그리기 주기(requestAnimationFrame)에 맞춰 돌아갑니다. 화면이 숨겨지면 `flushAnimations()`가 0.25초마다 남은 애니메이션을 바로 끝냅니다. 새 애니메이션을 만들 때는 `tween()`을 쓰거나 `pendingHops`처럼 강제로 끝낼 수 있게 만드세요. 그러지 않으면 화면이 꺼졌을 때 차례가 멈춥니다.
+- 학생 이름은 innerHTML에 들어갑니다. 그래서 반드시 `cleanName()`을 거쳐야 합니다 (특수문자 제거, 6글자 제한).
+- 선생님이 이름을 부를 때는 `callName()`을 씁니다. 받침이 있으면 "아", 없으면 "야"를 붙입니다 (민준아, 지우야).
+
+## 온라인 구조
+
+### 모드
+
+첫 화면에서 세 가지 중 하나를 고릅니다.
+- 🎲 한 기기로: 원래 방식
+- 🧑‍🏫 선생님
+- 🧒 학생
+
+주소 옵션:
+- `?join=1234`: 학생 화면을 열고 방 번호를 미리 채웁니다. QR이 이 주소를 담고 있습니다.
+- `?local=1`: Firebase 없이 같은 컴퓨터의 여러 탭끼리 연결하는 시험 모드입니다 (`makeLocalNet`).
+- `?multi=1`: Firebase를 쓰면서 탭마다 다른 사람으로 취급합니다. 실제 서버에서 시험할 때 씁니다.
+
+### 데이터베이스 경로 (Firebase Realtime Database)
+
+```
+classes/{4자리코드}/meta              {teacher, game, phase: lobby|playing, cash, minutes, size, created}
+classes/{코드}/students/{id}          {name, at}
+classes/{코드}/assign/{id}            {game, rid}
+classes/{코드}/rooms/{game}/{rid}     {members: [id...], state: JSON 문자열}
+classes/{코드}/logs/{game}/{rid}/{push키}   {t, d: JSON 문자열, by, at}
+classes/{코드}/alive/{game}/{rid}/{id}      숫자 (4초마다 1씩 커짐)
+classes/{코드}/proxy/{game}/{rid}           {seq, by}
+```
+
+보안 규칙 (콘솔에 게시된 내용):
+
+```json
+{"rules": {"classes": {"$code": {".read": "auth != null", ".write": "auth != null && $code.length === 4"}}}}
+```
+
+- 학생 기기는 익명 로그인을 씁니다.
+- 학생 id는 Firebase uid가 아니라 기기 저장소의 `gm-id` 값입니다. `?local`이나 `?multi`에서는 탭 저장소(sessionStorage)를 씁니다.
+
+### 동기화 방식
+
+- **차례인 기기가 진행을 맡습니다** (`online.acting`). 이 기기는 기존 게임 코드를 그대로 실행하면서 이벤트를 `logs`에 올립니다.
+  - 이벤트 종류: `dice`, `move`, `jump`, `build`, `toast`, `key`, `festival`, `teacher`, `state`, `end`
+  - 이벤트는 `emit()`으로 올립니다. 상태는 `updateHUD()`가 `pushState()`를 불러 `rooms/.../state`에도 저장합니다.
+- **나머지 기기는 이벤트를 차례대로 다시 보여 줍니다**: `enqueueEvent` → `applyEvent`. `state` 이벤트가 오면 `applyState()`로 결과를 덮어씁니다.
+- **`state.seq`는 차례 번호입니다.**
+  - `nextTurn`과 선생님의 "차례 넘기기"에서 1씩 커집니다. 더블일 때는 그대로입니다.
+  - 진행 중인데 다른 기기가 seq를 바꾸면, 내 진행은 오래된 것이므로 `reloadSafe()`로 새로 고칩니다.
+
+### 자리 비움 대신 진행 (`presence`, `watchdog`, `takeOver`)
+
+- 각 기기는 4초마다 `alive` 값을 1씩 올립니다.
+- 다른 기기는 그 값이 바뀐 시각을 자기 시계로 기록합니다. 기기끼리 시계가 달라도 문제가 없습니다.
+- 차례인 친구(또는 대신 진행하던 친구)가 다음 중 하나이면, 살아 있는 멤버 중 가장 앞 번호 기기가 `proxy`를 기록하고 그 차례를 진행합니다.
+  - 12초 넘게 신호가 없음 (`AWAY_MS`)
+  - 90초 넘게 아무 진행이 없음 (`IDLE_MS`)
+- 대신 진행할 때 창의 버튼은 1.4초마다 자동으로 누릅니다.
+  - 퀴즈는 아무 보기나 고릅니다.
+  - 버튼 우선순위: `#gkey-ok`, `#aq-ok`, `#modal-skip` (땅을 사지 않음), `#prison-roll`, `.fest-pick`, `.tour-pick`
+  - **새 창(modal)을 추가하면 이 목록에 기본 버튼을 꼭 넣으세요.** 그렇지 않으면 대신 진행이 그 창에서 멈춥니다.
+- 화면이 다시 켜지거나 인터넷이 다시 연결되면 다음 순서로 맞춥니다.
+  1. 2.5초 동안 들어온 장면 이벤트는 버립니다 (`skipUntil`).
+  2. `resyncFromServer()`로 서버 상태에 맞춥니다.
+- 다음 경우에는 `reloadSafe()`로 새로 고친 뒤 자동으로 같은 방에 다시 들어갑니다. 15초 안에 두 번 새로 고치지는 않습니다.
+  - 오류가 났을 때 (`error`, `unhandledrejection`)
+  - 그래픽이 멈췄을 때 (`webglcontextlost`)
+
+## 시험하는 법
+
+로컬 서버를 띄웁니다. `.claude/launch.json`에는 `"game"`이라는 이름으로 등록되어 있습니다.
+
+```powershell
+python -m http.server 8765
+```
+
+1. `http://localhost:8765/?local=1` 탭에서 선생님으로 방을 만듭니다.
+2. 다른 탭 2~3개에서 QR 아래 주소(`?join=코드&local=1`)를 열고 학생으로 들어갑니다.
+3. 선생님 탭에서 "랜덤으로 방 나누기"를 누른 뒤 "게임 시작"을 누릅니다.
+4. 자리 비움을 시험하려면 학생 탭의 개발자 콘솔에서 `stopPresence()`를 실행합니다. 화면이 꺼진 것과 같아집니다.
+5. 테스트 데이터는 콘솔에서 `localStorage.removeItem('gm-localnet')`로 지웁니다.
+
+실제 Firebase에서 시험한 방은 꼭 지워 주세요. 학생 화면의 콘솔에서 `await online.net.remove('classes/코드')`를 실행하면 됩니다. 보안 규칙 때문에 `classes` 전체 목록은 읽을 수 없습니다.
+
+## 지금까지 한 일 (커밋 순)
+
+1. 고창 관광 보드게임 기본: 황금열쇠, 퀴즈, 차례 배너, 고퀄리티 그래픽, 공사 연출, 학원 선생님
+2. 학원 선생님을 화면 가운데에 크게 띄우고, 이름을 불러 "OO아, 공부 좀 더 해야겠어!"라고 말하게 함
+3. 온라인 방: 선생님이 QR로 방을 열고, 학생을 2·3·4명씩 랜덤 배정. 학생은 각자 기기로 플레이
+4. Firebase 연결: 익명 로그인, 싱가포르 데이터베이스, 보안 규칙, 승인 도메인, 깃허브 페이지
+5. 자리 비움과 화면 꺼짐에도 멈추지 않게 함: 대신 진행, 화면 복귀 시 맞추기, 오류 시 자동 복구
+
+## 남은 일과 아이디어
+
+- [ ] 실제 휴대폰과 태블릿 여러 대로 교실에서 시험하기 (아직 컴퓨터 탭으로만 시험함)
+- [ ] 한 방의 학생이 모두 자리를 비우면 진행이 멈춤 → 선생님 화면이 대신 진행하거나 자동으로 넘기기
+- [ ] 선생님 화면에 자리 비운 학생 표시 (💤)
+- [ ] 오래된 반 데이터 자동 정리 (예: 하루 지난 `classes/{코드}` 지우기)
+- [ ] 저사양 기기용 그래픽 낮춤 옵션 (나무와 그림자 줄이기)
+- [ ] 끝난 게임의 결과를 선생님 화면에서 한눈에 보기 (방별 1등)
