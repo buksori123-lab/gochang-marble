@@ -270,6 +270,9 @@
       <button id="btn-sound" class="btn-glossy-dark text-white text-xs sm:text-sm font-jua px-2.5 py-2 rounded-xl" title="소리 켜기/끄기">
         🔊
       </button>
+      <button id="btn-unwatch" class="hidden btn-glossy-dark text-amber-200 text-xs sm:text-sm font-jua px-2.5 sm:px-3.5 py-2 rounded-xl">
+        ← 선생님 화면
+      </button>
       <button id="btn-quit" class="btn-glossy-dark text-amber-200 text-xs sm:text-sm font-jua px-2.5 sm:px-3.5 py-2 rounded-xl">
         그만하기
       </button>
@@ -381,7 +384,7 @@
       </div>
 
       <div id="panel-teacher" class="hidden space-y-3">
-        <p class="text-slate-300 text-sm">방을 만들면 <b class="text-amber-300">QR 코드</b>와 <b class="text-amber-300">방 번호</b>가 나와요. 학생들이 들어오면 랜덤으로 방을 나눠 줄 수 있어요.</p>
+        <p class="text-slate-300 text-sm">방을 만들면 <b class="text-amber-300">QR 코드</b>와 <b class="text-amber-300">방 번호</b>가 나와요. 학생들이 들어오면 랜덤으로 방을 나누거나, 학생이 직접 방을 만들 수 있어요.</p>
         <div>
           <label class="block text-xs font-bold text-amber-200 mb-1.5">한 방 인원</label>
           <div class="grid grid-cols-3 gap-2">
@@ -485,8 +488,10 @@
             <div id="dash-plan" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
             <button id="dash-start" class="btn-roll w-full py-3 rounded-xl font-jua text-2xl text-white" disabled>▶ 게임 시작</button>
           </div>
+          <div id="dash-lobrooms"></div>
           <div id="dash-play" class="hidden space-y-3">
-            <div id="dash-rooms" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+            <div class="font-jua text-xl">📺 방별 게임 현황</div>
+            <div id="dash-rooms" class="grid gap-3 lg:grid-cols-2"></div>
             <div id="dash-waiting" class="text-sm text-amber-200"></div>
             <div class="grid grid-cols-2 gap-2">
               <button id="dash-end" class="btn-glossy-dark py-3 rounded-xl font-jua text-lg">⏹ 모두 끝내기</button>
@@ -500,12 +505,51 @@
 
   <!-- 학생 대기 화면 -->
   <div id="student-wait" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
-    <div class="modal-panel rounded-3xl w-full max-w-sm p-6 text-white text-center">
-      <div class="text-6xl mb-2 teacher-bounce">🎒</div>
+    <div class="modal-panel rounded-3xl w-full max-w-sm p-5 text-white text-center max-h-[92vh] overflow-y-auto custom-scroll">
+      <div class="text-5xl mb-1 teacher-bounce">🎒</div>
       <h2 class="font-jua text-3xl text-amber-300"><span id="wait-name"></span>, 반가워요!</h2>
-      <p class="text-slate-300 mt-2">선생님이 방을 나누고 있어요.<br>잠깐만 기다려 주세요.</p>
-      <p class="text-slate-400 text-sm mt-3">방 번호 <span id="wait-code" class="font-jua text-amber-200"></span></p>
-      <button id="wait-leave" class="btn-glossy-dark mt-4 px-4 py-2 rounded-xl font-jua">나가기</button>
+      <p class="text-slate-400 text-sm mt-1">우리 반 번호 <span id="wait-code" class="font-jua text-amber-200"></span></p>
+
+      <!-- 아직 모둠 방에 안 들어감 -->
+      <div id="lob-free" class="mt-3 space-y-3 text-left">
+        <p class="text-slate-300 text-sm text-center">선생님이 방을 나눠 줄 때까지 기다리거나,<br>친구들과 직접 방을 만들 수 있어요.</p>
+        <div class="room-card space-y-2">
+          <div class="font-jua text-lg">➕ 내가 방 만들기</div>
+          <div class="flex gap-2">
+            <button class="opt-btn lob-size flex-1" data-size="2">2명</button>
+            <button class="opt-btn lob-size flex-1" data-size="3">3명</button>
+            <button class="opt-btn lob-size flex-1 picked" data-size="4">4명</button>
+          </div>
+          <button id="lob-create" class="btn-roll w-full py-2.5 rounded-xl font-jua text-xl text-white">방 만들기</button>
+        </div>
+        <div class="room-card space-y-2">
+          <div class="font-jua text-lg">🎟️ 초대 코드로 들어가기</div>
+          <div class="flex gap-2">
+            <input id="lob-code" class="on-input flex-1 text-center tracking-widest" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="000" />
+            <button id="lob-join" class="btn-glossy-dark px-4 rounded-xl font-jua text-lg">들어가기</button>
+          </div>
+        </div>
+        <div class="room-card">
+          <div class="font-jua text-lg mb-1">🚪 친구가 만든 방</div>
+          <div id="lob-list" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- 모둠 방 안 -->
+      <div id="lob-in" class="hidden mt-3 space-y-3">
+        <div class="room-card">
+          <div class="text-slate-300 text-sm">친구에게 알려 줄 초대 코드</div>
+          <div id="lob-inv" class="font-jua text-6xl text-amber-300 tracking-widest">---</div>
+          <div id="lob-info" class="text-slate-300 text-sm"></div>
+        </div>
+        <div id="lob-members" class="room-card text-left space-y-1"></div>
+        <button id="lob-start" class="btn-roll w-full py-3 rounded-xl font-jua text-2xl text-white hidden" disabled>▶ 게임 시작</button>
+        <p id="lob-waithost" class="text-slate-300 text-sm hidden">방장이 시작하기를 기다리고 있어요.</p>
+        <button id="lob-leave" class="btn-glossy-dark px-4 py-2 rounded-xl font-jua">방에서 나오기</button>
+      </div>
+
+      <p class="lob-msg hidden text-red-300 text-sm mt-2"></p>
+      <button id="wait-leave" class="btn-glossy-dark mt-3 px-4 py-2 rounded-xl font-jua text-sm">우리 반에서 나가기</button>
     </div>
   </div>
 
@@ -4490,10 +4534,13 @@
       };
     });
     document.getElementById("btn-restart").addEventListener("click", () => {
+      if (online.on && online.role === "teacher") { stopWatching(); return; }
       if (online.on) {
         document.getElementById("gameover-modal").classList.add("hidden");
         document.getElementById("gameover-modal").classList.remove("flex");
         document.getElementById("student-wait").classList.remove("hidden");
+        // 내 배정을 지우면 대기 화면으로 돌아가요 (다시 방을 만들거나 고를 수 있어요)
+        if (gameState.over && online.role === "student") online.net.remove(P.assign(online.me)).catch(() => {});
         return;
       }
       document.getElementById("gameover-modal").classList.add("hidden");
@@ -4667,7 +4714,9 @@
       assign: id => `classes/${online.code}/assign/${id}`,
       rooms: g => `classes/${online.code}/rooms/${g}`,
       room: (g, r) => `classes/${online.code}/rooms/${g}/${r}`,
-      log: (g, r) => `classes/${online.code}/logs/${g}/${r}`
+      log: (g, r) => `classes/${online.code}/logs/${g}/${r}`,
+      lobby: g => `classes/${online.code}/lobby/${g}`,
+      lob: (g, inv) => `classes/${online.code}/lobby/${g}/${inv}`
     };
 
     function joinUrl(code) {
@@ -4861,7 +4910,7 @@
       presence.unsubs = [];
     }
     function beatNow() {
-      if (!online.on || document.hidden) return;
+      if (!online.on || document.hidden || online.role === "teacher") return;
       presence.lastBeatAt = Date.now();
       online.net.set(`${PA()}/${online.me}`, ++presence.beat).catch(() => {});
     }
@@ -5042,7 +5091,8 @@
       return rooms;
     }
 
-    const T = { meta: null, students: {}, rooms: {}, plan: null };
+    const T = { meta: null, students: {}, rooms: {}, lobby: {}, plan: null };
+    const roomLabel = rid => rid[0] === "s" ? `학생 방 ${rid.slice(1)}` : `${rid.replace("r", "")}번 방`;
     async function teacherCreate(settings) {
       try {
         const net = await connectNet();
@@ -5071,12 +5121,16 @@
           if (roomsGame !== m.game) {
             if (roomsUnsub) roomsUnsub();
             roomsGame = m.game;
-            T.rooms = {};
-            roomsUnsub = net.on(P.rooms(m.game), r => { T.rooms = r || {}; renderDash(); });
+            T.rooms = {}; T.lobby = {};
+            clearFeeds();
+            stopWatching();
+            const offRooms = net.on(P.rooms(m.game), r => { T.rooms = r || {}; watchFeeds(m.game); renderDash(); });
+            const offLob = net.on(P.lobby(m.game), l => { T.lobby = l || {}; renderDash(); });
+            roomsUnsub = () => { offRooms(); offLob(); };
           }
           renderDash();
         }),
-        () => roomsUnsub && roomsUnsub(),
+        () => { if (roomsUnsub) roomsUnsub(); clearFeeds(); },
         net.on(P.students(), s => { T.students = s || {}; renderDash(); })
       ];
       const url = joinUrl(online.code);
@@ -5096,56 +5150,190 @@
       document.getElementById("dash-students").innerHTML = studs.length
         ? studs.map(([id, s]) => `<span class="stu-chip">${cleanName(s.name)}<button class="stu-x" data-id="${id}" aria-label="내보내기">×</button></span>`).join("")
         : `<span class="text-slate-400 text-sm">QR을 찍고 들어온 학생이 여기에 보여요.</span>`;
-      document.querySelectorAll(".stu-x").forEach(b => b.onclick = () => online.net.remove(`${P.students()}/${b.dataset.id}`));
+      document.querySelectorAll(".stu-x").forEach(b => b.onclick = () => {
+        const id = b.dataset.id;
+        Object.entries(T.lobby).forEach(([inv, L]) => { if (L.members && L.members[id]) online.net.remove(`${P.lob(T.meta.game, inv)}/members/${id}`); });
+        online.net.remove(`${P.students()}/${id}`);
+      });
 
       const lobby = m.phase === "lobby";
+      const hasRooms = Object.keys(T.rooms).length > 0;
       document.getElementById("dash-lobby").classList.toggle("hidden", !lobby);
-      document.getElementById("dash-play").classList.toggle("hidden", lobby);
+      document.getElementById("dash-play").classList.toggle("hidden", lobby && !hasRooms);
+      // 학생들이 만들고 있는 방
+      const lobs = Object.entries(T.lobby).filter(([inv, L]) => validLob(L) && !T.rooms["s" + inv]).sort((a, b) => a[1].at - b[1].at);
+      document.getElementById("dash-lobrooms").innerHTML = lobs.length
+        ? `<div class="font-jua text-lg mb-1">🙋 학생이 만들고 있는 방</div><div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">` +
+          lobs.map(([inv, L]) => {
+            const mem = Object.entries(L.members || {}).sort((a, b) => a[1].at - b[1].at);
+            return `<div class="room-card"><div class="font-jua text-amber-300">초대 코드 ${inv} · ${mem.length}/${L.size}명</div>${mem.map(([id, x]) => `<div>${id === lobHost(L) ? "👑" : "•"} ${cleanName(x.name)}</div>`).join("")}</div>`;
+          }).join("") + `</div>`
+        : "";
       document.querySelectorAll(".size-btn").forEach(b => setPicked(b, +b.dataset.size === (m.size || 4)));
 
       if (lobby) {
-        const plan = T.plan && T.plan.filter(r => r.length);
+        // 이미 게임 중인 학생과 직접 방을 만드는 학생은 랜덤 나누기에서 빼요
+        const plan = T.plan && T.plan.map(r => r.filter(id => T.students[id] && !busyStudent(id))).filter(r => r.length);
         document.getElementById("dash-plan").innerHTML = plan
           ? plan.map((r, i) => `<div class="room-card"><div class="font-jua text-amber-300 mb-1">${i + 1}번 방 · ${r.length}명</div>${r.map((id, k) => `<div>${PLAYER_PRESETS[k].avatar} ${nameOf(id)}</div>`).join("")}</div>`).join("")
           : `<div class="text-slate-400 text-sm">‘랜덤으로 방 나누기’를 누르면 방이 정해져요.</div>`;
         document.getElementById("dash-start").disabled = !plan || !plan.length || plan.some(r => r.length < 2);
-      } else {
+      }
+      if (hasRooms || !lobby) {
         const rooms = Object.entries(T.rooms).sort((a, b) => a[0].localeCompare(b[0]));
         document.getElementById("dash-rooms").innerHTML = rooms.map(([rid, r]) => {
           let s = null;
           try { s = JSON.parse(r.state); } catch (e) {}
           if (!s) return "";
-          const rows = s.players.map(p => {
-            let assets = p.cash;
-            Object.entries(s.tiles).forEach(([k, v]) => { if (v[0] === p.id) for (let st = 1; st <= v[1]; st++) assets += getBuildCost(GOCHANG_PLACES[k].price, st); });
-            return { p, assets };
-          }).sort((a, b) => b.assets - a.assets);
+          const over = stateOver(s);
+          const rows = rankRoom(s);
+          const feed = feeds[rid] || [];
           return `<div class="room-card">
-            <div class="flex items-center justify-between mb-1"><span class="font-jua text-amber-300">${rid.replace("r", "")}번 방</span>
-            <span class="text-xs text-slate-400">${s.over ? "끝" : `${s.turnCount}턴`}</span></div>
-            ${rows.map(({ p, assets }, k) => `<div class="flex justify-between ${p.id === s.currentIdx && !s.over ? "text-amber-200 font-bold" : ""}">
-              <span>${["🥇", "🥈", "🥉", "4."][k]} ${p.avatar} ${cleanName(p.name)}${p.bankrupt ? " (파산)" : ""}${p.id === s.currentIdx && !s.over ? " 🎲" : ""}</span><span>${assets}만</span></div>`).join("")}
-            ${s.over ? "" : `<button class="skip-btn btn-glossy-dark mt-2 w-full py-1.5 rounded-lg text-sm" data-rid="${rid}">⏭ 차례 넘기기</button>`}
+            <div class="flex items-center justify-between mb-2"><span class="font-jua text-xl text-amber-300">${roomLabel(rid)}</span>
+            <span class="text-sm text-slate-300">${over ? "🏁 끝" : `${s.turnCount}턴 · ⏱ <span class="room-left" data-end="${+s.endAt}">${leftText(s.endAt)}</span>`}</span></div>
+            <div class="space-y-1">${rows.map(({ p, assets, count, rank }) => {
+              const now = p.id === s.currentIdx && !over;
+              return `<div class="room-row flex items-center gap-2 rounded-lg px-2 py-1 ${now ? "bg-amber-300/20" : "bg-white/5"}">
+                <span class="font-jua w-12 shrink-0 ${rank === 1 ? "text-amber-300" : "text-slate-300"}">${["🥇", "🥈", "🥉"][rank - 1] || ""}${rank}등</span>
+                <span class="flex-1 min-w-0"><b>${p.avatar} ${cleanName(p.name)}</b>${now ? " 🎲" : ""}
+                  <span class="block text-xs text-slate-400">${p.bankrupt ? "파산" : `현금 ${p.cash}만 · 땅 ${count}곳`}</span></span>
+                <span class="font-jua text-lg shrink-0">${assets}만</span></div>`;
+            }).join("")}</div>
+            <div class="mt-2 text-xs text-slate-300 space-y-0.5">${feed.length
+              ? feed.map((f, i) => `<div class="truncate ${i ? "opacity-60" : "text-amber-100"}">${escHtml(f.msg)}</div>`).join("")
+              : `<div class="opacity-60">새 소식이 생기면 여기에 보여요.</div>`}</div>
+            <div class="flex gap-2 mt-2">
+              <button class="watch-btn btn-glossy-dark flex-1 py-1.5 rounded-lg text-sm" data-rid="${rid}">👀 게임판 보기</button>
+              ${over ? "" : `<button class="skip-btn btn-glossy-dark flex-1 py-1.5 rounded-lg text-sm" data-rid="${rid}">⏭ 차례 넘기기</button>`}
+            </div>
           </div>`;
         }).join("");
+        document.querySelectorAll(".watch-btn").forEach(b => b.onclick = () => watchRoom(b.dataset.rid).catch(e => console.error(e)));
         document.querySelectorAll(".skip-btn").forEach(b => b.onclick = () => teacherSkip(b.dataset.rid));
         const waiting = studs.filter(([id]) => !Object.values(T.rooms).some(r => (r.members || []).includes(id)));
         document.getElementById("dash-waiting").textContent = waiting.length
-          ? `기다리는 학생: ${waiting.map(([, s]) => cleanName(s.name)).join(", ")} → ‘새 판’을 누르면 함께 섞여요.`
+          ? `기다리는 학생: ${waiting.map(([, s]) => cleanName(s.name)).join(", ")}${lobby ? "" : " → ‘새 판’을 누르면 함께 섞여요."}`
           : "";
       }
+    }
+    // 시간이 다 되면 기기마다 스스로 끝내므로, 저장된 상태에 over가 없어도 끝난 방으로 봐요
+    const stateOver = st => !st || st.over || Date.now() > st.endAt;
+    function roomOver(r) { try { return stateOver(JSON.parse(r.state)); } catch (e) { return true; } }
+
+    // ---------- 선생님: 방마다 최근 소식 ----------
+    const feeds = {};          // rid → [{ msg, color, at }]
+    const feedOff = {};
+    let feedTimer = null;
+    const escHtml = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    function clearFeeds() {
+      Object.values(feedOff).forEach(f => f());
+      [feeds, feedOff].forEach(o => Object.keys(o).forEach(k => delete o[k]));
+    }
+    function watchFeeds(game) {
+      Object.keys(T.rooms).forEach(rid => {
+        if (feedOff[rid]) return;
+        feeds[rid] = [];
+        feedOff[rid] = online.net.onNewChild(P.log(game, rid), (k, ev) => {
+          const msg = feedText(ev, rid);
+          if (!msg) return;
+          feeds[rid].unshift({ msg, at: ev.at || Date.now() });
+          feeds[rid].length = Math.min(feeds[rid].length, 4);
+          clearTimeout(feedTimer);
+          feedTimer = setTimeout(renderDash, 150);
+        });
+      });
+    }
+    function feedText(ev, rid) {
+      try {
+        const d = typeof ev.d === "string" ? JSON.parse(ev.d) : ev.d;
+        if (ev.t === "toast") return d.msg;
+        if (ev.t === "end") return "🏁 " + d.reason;
+        const who = pid => { const q = JSON.parse(T.rooms[rid].state).players[pid]; return q ? cleanName(q.name) : ""; };
+        if (ev.t === "move") return `🎲 ${who(d.pid)} ${d.steps}칸 이동`;
+        if (ev.t === "key") return `🔑 ${who(d.pid)} 황금열쇠: ${GOLDEN_KEYS[d.i].title}`;
+      } catch (e) {}
+      return null;
+    }
+    // 방 하나의 등수: 총자산(현금 + 땅과 건물 값) 순서, 같으면 같은 등수
+    function rankRoom(st) {
+      const rows = st.players.map(p => {
+        let land = 0, count = 0;
+        Object.entries(st.tiles).forEach(([k, v]) => {
+          if (v[0] !== p.id || !v[1]) return;
+          count++;
+          for (let i = 1; i <= v[1]; i++) land += getBuildCost(GOCHANG_PLACES[k].price, i);
+        });
+        return { p, count, assets: p.bankrupt ? 0 : p.cash + land };
+      }).sort((a, b) => b.assets - a.assets);
+      rows.forEach((r, i) => { r.rank = i && rows[i - 1].assets === r.assets ? rows[i - 1].rank : i + 1; });
+      return rows;
+    }
+    function leftText(endAt) {
+      const sec = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+    }
+    setInterval(() => {
+      if (online.role !== "teacher" || document.getElementById("teacher-dash").classList.contains("hidden")) return;
+      let ended = false;
+      document.querySelectorAll(".room-left").forEach(el => {
+        el.textContent = leftText(+el.dataset.end);
+        if (Date.now() > +el.dataset.end) ended = true;
+      });
+      if (ended) renderDash();
+    }, 1000);
+
+    // ---------- 선생님: 방 들여다보기 (보기만 해요) ----------
+    async function watchRoom(rid) {
+      const game = T.meta.game;
+      const room = await online.net.get(P.room(game, rid));
+      if (!room || !T.meta || T.meta.game !== game) return;
+      stopWatching();
+      online.on = true; online.game = game; online.rid = rid;
+      online.members = room.members || []; online.myIdx = -1;
+      online.acting = false; online.proxy = false; online.lastPushed = "";
+      document.getElementById("teacher-dash").classList.add("hidden");
+      document.getElementById("btn-unwatch").classList.remove("hidden");
+      beginGame(JSON.parse(room.state));
+      online.logUnsub = online.net.onNewChild(P.log(game, rid), (k, ev) => {
+        if (ev.by !== online.me || ev.t === "state" || ev.t === "end") enqueueEvent(ev);
+      });
+    }
+    function stopWatching() {
+      if (online.role !== "teacher" || !online.on) return;
+      if (online.logUnsub) { online.logUnsub(); online.logUnsub = null; }
+      online.on = false; online.rid = null;
+      replayQueue.length = 0;
+      flushAnimations();
+      if (gameState.timerId) clearInterval(gameState.timerId);
+      closeModal();
+      document.getElementById("hud-layer").classList.add("hidden");
+      document.getElementById("btn-unwatch").classList.add("hidden");
+      document.getElementById("gameover-modal").classList.add("hidden");
+      document.getElementById("gameover-modal").classList.remove("flex");
+      document.getElementById("teacher-dash").classList.remove("hidden");
+      resetBoard();
+      renderDash();
+    }
+
+    function busyStudent(id) {
+      const inRoom = Object.values(T.rooms).some(r => (r.members || []).includes(id) && !roomOver(r));
+      const inLob = Object.entries(T.lobby).some(([inv, L]) => validLob(L) && !T.rooms["s" + inv] && L.members[id]);
+      return inRoom || inLob;
     }
     function setPicked(btn, on) {
       btn.classList.toggle("picked", on);
     }
     async function teacherStart() {
       const m = T.meta;
-      const plan = T.plan.filter(r => r.length);
+      const plan = T.plan.map(r => r.filter(id => T.students[id] && !busyStudent(id))).filter(r => r.length >= 2);
+      if (!plan.length) return;
       const net = online.net;
       const game = m.game;
       const updates = [];
-      plan.forEach((members, i) => {
-        const rid = "r" + (i + 1);
+      let next = 1;
+      plan.forEach(members => {
+        while (T.rooms["r" + next]) next++;
+        const rid = "r" + next++;
         const names = members.map(id => T.students[id] ? T.students[id].name : "친구");
         const snap = makeInitialState(names, m.cash || 200, m.minutes || 20);
         updates.push(net.set(P.room(game, rid), { members, state: JSON.stringify(snap) }));
@@ -5208,8 +5396,10 @@
       const net = online.net;
       online.unsubs.forEach(u => u());
       let meta = null, assign = null;
+      online.myName = name;
       const check = () => {
         if (!meta) return;
+        lobWatch(meta.game);
         if (assign && assign.game === meta.game) {
           if (!(online.on && online.game === assign.game && online.rid === assign.rid)) enterRoom(assign.game, assign.rid);
         } else if (online.on) {
@@ -5229,14 +5419,137 @@
             showMode("student");
             document.querySelectorAll(".online-msg").forEach(el => { el.textContent = "방에서 나왔어요. 다시 들어가려면 번호와 이름을 입력해요."; el.classList.remove("hidden"); });
             online.unsubs.forEach(u => u()); online.unsubs = [];
+            lobWatch(null);
           }
         })
       ];
+    }
+
+    // ---------- 학생이 직접 만드는 모둠 방 (초대 코드 3자리) ----------
+    const LOB = { list: {}, game: null, off: null, size: 4, busy: false };
+    function lobMsg(t) {
+      document.querySelectorAll(".lob-msg").forEach(el => { el.textContent = t || ""; el.classList.toggle("hidden", !t); });
+    }
+    function lobWatch(game) {
+      if (LOB.game === game) return;
+      if (LOB.off) { LOB.off(); LOB.off = null; }
+      LOB.game = game; LOB.list = {};
+      if (game != null) LOB.off = online.net.on(P.lobby(game), l => { LOB.list = l || {}; renderLobby(); });
+      renderLobby();
+    }
+    function myLobby() {
+      return Object.entries(LOB.list).find(([, L]) => validLob(L) && L.members[online.me]) || null;
+    }
+    const validLob = L => !!(L && L.size && L.members);
+    const lobHost = L => L.members[L.host] ? L.host : lobMembers(L)[0][0];   // 방장이 나갔으면 가장 먼저 온 친구
+    const lobMembers = L => Object.entries(L.members || {}).sort((a, b) => a[1].at - b[1].at);
+    function renderLobby() {
+      const mine = myLobby();
+      document.getElementById("lob-free").classList.toggle("hidden", !!mine);
+      document.getElementById("lob-in").classList.toggle("hidden", !mine);
+      if (mine) {
+        const [inv, L] = mine;
+        const mem = lobMembers(L);
+        const host = lobHost(L) === online.me;
+        document.getElementById("lob-inv").textContent = inv;
+        document.getElementById("lob-info").textContent = `${mem.length} / ${L.size}명 · ${mem.length < 2 ? "친구가 1명 이상 더 들어와야 시작할 수 있어요" : mem.length >= L.size ? "다 모였어요!" : "더 기다리거나 바로 시작해도 돼요"}`;
+        document.getElementById("lob-members").innerHTML = mem.map(([id, x], k) =>
+          `<div class="flex justify-between"><span>${PLAYER_PRESETS[k] ? PLAYER_PRESETS[k].avatar : "•"} ${cleanName(x.name)}${id === online.me ? " (나)" : ""}</span><span>${id === lobHost(L) ? "👑 방장" : ""}</span></div>`).join("");
+        const st = document.getElementById("lob-start");
+        st.classList.toggle("hidden", !host);
+        st.disabled = mem.length < 2 || LOB.busy;
+        document.getElementById("lob-waithost").classList.toggle("hidden", host);
+      } else {
+        const open = Object.entries(LOB.list).filter(([, L]) => validLob(L) && lobMembers(L).length < L.size).sort((a, b) => a[1].at - b[1].at);
+        document.getElementById("lob-list").innerHTML = open.length
+          ? open.map(([inv, L]) => {
+            const mem = lobMembers(L);
+            const hostName = cleanName(L.members[lobHost(L)].name);
+            return `<div class="flex items-center justify-between gap-2 bg-white/5 rounded-xl px-3 py-2">
+              <span><b class="text-amber-200">${hostName}</b>의 방 <span class="text-slate-400 text-xs">코드 ${inv}</span><br><span class="text-xs text-slate-300">${mem.map(([, x]) => cleanName(x.name)).join(", ")} · ${mem.length}/${L.size}명</span></span>
+              <button class="lob-pick btn-roll px-3 py-1.5 rounded-lg font-jua text-white" data-inv="${inv}">들어가기</button></div>`;
+          }).join("")
+          : `<div class="text-slate-400 text-sm">아직 열린 방이 없어요. 직접 만들어 보세요!</div>`;
+        document.querySelectorAll(".lob-pick").forEach(b => b.onclick = () => lobJoin(b.dataset.inv));
+      }
+    }
+    async function lobCreate() {
+      if (LOB.busy || LOB.game == null || myLobby()) return;
+      LOB.busy = true; lobMsg("");
+      try {
+        const net = online.net, g = LOB.game;
+        let inv = null;
+        for (let i = 0; i < 30; i++) {
+          const c = String(100 + Math.floor(Math.random() * 900));
+          if (!(await net.get(P.lob(g, c))) && !(await net.get(P.room(g, "s" + c)))) { inv = c; break; }
+        }
+        if (!inv) throw new Error("no code");
+        const at = Date.now();
+        await net.set(P.lob(g, inv), { host: online.me, size: LOB.size, at, members: { [online.me]: { name: online.myName, at } } });
+        sfx.coin && sfx.coin();
+      } catch (e) { lobMsg("방을 만들지 못했어요. 다시 해 보세요."); console.error(e); }
+      LOB.busy = false; renderLobby();
+    }
+    async function lobJoin(inv) {
+      inv = String(inv || "").replace(/\D/g, "");
+      if (inv.length !== 3) { lobMsg("초대 코드 3자리를 입력해요."); return; }
+      if (LOB.busy || LOB.game == null) return;
+      LOB.busy = true; lobMsg("");
+      try {
+        const net = online.net, g = LOB.game;
+        const L = await net.get(P.lob(g, inv));
+        if (!validLob(L)) lobMsg("그 초대 코드의 방이 없어요. 코드를 다시 확인해요.");
+        else if (lobMembers(L).length >= L.size && !(L.members && L.members[online.me])) lobMsg("방이 꽉 찼어요. 다른 방을 골라요.");
+        else {
+          const cur = myLobby();
+          if (cur && cur[0] !== inv) await lobLeave(true);
+          await net.set(P.lob(g, inv) + "/members/" + online.me, { name: online.myName, at: Date.now() });
+          document.getElementById("lob-code").value = "";
+          // 그 사이 방장이 시작했으면 남은 조각을 치워요
+          if (!validLob(await net.get(P.lob(g, inv)))) { await net.remove(P.lob(g, inv)); lobMsg("방금 게임이 시작됐어요. 다른 방을 골라요."); }
+        }
+      } catch (e) { lobMsg("들어가지 못했어요. 다시 해 보세요."); console.error(e); }
+      LOB.busy = false; renderLobby();
+    }
+    async function lobLeave(quiet) {
+      const mine = myLobby();
+      if (!mine) return;
+      const [inv, L] = mine;
+      const net = online.net, g = LOB.game;
+      const others = lobMembers(L).filter(([id]) => id !== online.me);
+      if (!others.length) await net.remove(P.lob(g, inv));
+      else {
+        if (lobHost(L) === online.me) await net.set(P.lob(g, inv) + "/host", others[0][0]);   // 다음 친구가 방장
+        await net.remove(P.lob(g, inv) + "/members/" + online.me);
+      }
+      if (!quiet) lobMsg("");
+    }
+    async function lobStart() {
+      const mine = myLobby();
+      if (!mine || LOB.busy) return;
+      const [inv, L] = mine;
+      if (lobHost(L) !== online.me) return;
+      const mem = lobMembers(L).slice(0, L.size);
+      if (mem.length < 2) return;
+      LOB.busy = true; renderLobby();
+      try {
+        const net = online.net, g = LOB.game;
+        const meta = await net.get(P.meta());
+        const members = mem.map(([id]) => id);
+        const snap = makeInitialState(mem.map(([, x]) => x.name), (meta && meta.cash) || 200, (meta && meta.minutes) || 20);
+        const rid = "s" + inv;
+        await net.set(P.room(g, rid), { members, state: JSON.stringify(snap), by: "student" });
+        await Promise.all(members.map(id => net.set(P.assign(id), { game: g, rid })));
+        await net.remove(P.lob(g, inv));
+      } catch (e) { lobMsg("시작하지 못했어요. 다시 눌러 보세요."); console.error(e); }
+      LOB.busy = false; renderLobby();
     }
     async function enterRoom(game, rid) {
       const net = online.net;
       const room = await net.get(P.room(game, rid));
       if (!room) return;
+      // 시작된 방의 초대 코드가 남아 있으면 치워요 (방장 인터넷이 끊겼을 때)
+      if (rid[0] === "s") net.remove(P.lob(game, rid.slice(1))).catch(() => {});
       if (online.logUnsub) online.logUnsub();
       online.on = true;
       online.game = game; online.rid = rid;
@@ -5289,11 +5602,12 @@
       };
       document.querySelectorAll(".size-btn").forEach(b => b.onclick = () => online.net.update(P.meta(), { size: +b.dataset.size }));
       document.getElementById("dash-shuffle").onclick = () => {
-        const ids = Object.keys(T.students);
+        const ids = Object.keys(T.students).filter(id => !busyStudent(id));
         T.plan = splitRooms(ids, (T.meta && T.meta.size) || 4);
         sfx.dice();
         renderDash();
       };
+      document.getElementById("btn-unwatch").onclick = stopWatching;
       document.getElementById("dash-start").onclick = teacherStart;
       document.getElementById("dash-end").onclick = teacherEndAll;
       document.getElementById("dash-new").onclick = teacherNewRound;
@@ -5306,7 +5620,17 @@
         online.teacherUnsubs.forEach(u => u());
         location.href = location.pathname + (LOCAL_TEST ? "?local=1" : "");
       };
+      document.querySelectorAll(".lob-size").forEach(b => b.onclick = () => {
+        LOB.size = +b.dataset.size;
+        document.querySelectorAll(".lob-size").forEach(x => setPicked(x, x === b));
+      });
+      document.getElementById("lob-create").onclick = lobCreate;
+      document.getElementById("lob-join").onclick = () => lobJoin(document.getElementById("lob-code").value);
+      document.getElementById("lob-code").addEventListener("keydown", e => { if (e.key === "Enter") lobJoin(e.target.value); });
+      document.getElementById("lob-leave").onclick = () => lobLeave(false);
+      document.getElementById("lob-start").onclick = lobStart;
       document.getElementById("wait-leave").onclick = async () => {
+        try { await lobLeave(true); } catch (e) {}
         try { await online.net.remove(`${P.students()}/${online.me}`); } catch (e) {}
         clearSession();
         location.href = location.pathname + (LOCAL_TEST ? "?local=1" : "");

@@ -172,6 +172,7 @@ classes/{4자리코드}/meta              {teacher, game, phase: lobby|playing, 
 classes/{코드}/students/{id}          {name, at}
 classes/{코드}/assign/{id}            {game, rid}
 classes/{코드}/rooms/{game}/{rid}     {members: [id...], state: JSON 문자열}
+classes/{코드}/lobby/{game}/{초대코드3자리}  {host, size, at, members: {id: {name, at}}}  학생이 만드는 중인 방
 classes/{코드}/logs/{game}/{rid}/{push키}   {t, d: JSON 문자열, by, at}
 classes/{코드}/alive/{game}/{rid}/{id}      숫자 (4초마다 1씩 커짐)
 classes/{코드}/proxy/{game}/{rid}           {seq, by}
@@ -242,6 +243,12 @@ python -m http.server 8765
 7. Blender 3D 모델: 곡선 처마 기와지붕(선운사, 고창읍성 문루), 돌을 쌓은 성벽, 각진 고인돌, 갈대와 데크가 있는 습지, 헛간과 풍차, 커튼월 빌딩, 발코니 호텔, 나무. AO를 정점 색으로 구움
 6. 그래픽 고급화: sRGB 색 관리, 환경맵 반사, 둥근 칸·주사위·건물, 새 칸 카드 디자인(비율 맞춤), 그라데이션 하늘, 보드 그림자, 금색 테두리, 유광 플라스틱 말
 
+10. 학생이 만드는 방과 선생님 모니터링
+   - 학생 방: `lobCreate`, `lobJoin`, `lobLeave`, `lobStart`, `renderLobby`. 시작하면 rid가 `s` + 초대 코드인 방이 생김 (선생님 랜덤 방은 `r1`, `r2`...). 게임 중이거나 방을 만드는 학생은 랜덤 나누기에서 빠짐 (`busyStudent`)
+   - 선생님 화면: 방별 등수·금액 `rankRoom`, 최근 소식 `watchFeeds`, 게임판 보기 `watchRoom`/`stopWatching` (myIdx = -1, 신호를 보내지 않음)
+   - 시간이 다 되면 저장된 상태에 `over`가 없을 수 있어서 끝난 방은 `stateOver`로 판단
+   - `?local=1`의 가짜 서버는 여러 탭이 동시에 저장하면 하나를 잃을 수 있음 (실제 Firebase는 괜찮음)
+
 ## 남은 일과 아이디어
 
 - [ ] 실제 휴대폰과 태블릿 여러 대로 교실에서 시험하기 (아직 컴퓨터 탭으로만 시험함)
@@ -249,4 +256,4 @@ python -m http.server 8765
 - [ ] 선생님 화면에 자리 비운 학생 표시 (💤)
 - [ ] 오래된 반 데이터 자동 정리 (예: 하루 지난 `classes/{코드}` 지우기)
 - [ ] 저사양 기기용 그래픽 낮춤 옵션 (나무와 그림자 줄이기)
-- [ ] 끝난 게임의 결과를 선생님 화면에서 한눈에 보기 (방별 1등)
+- [x] 끝난 게임의 결과를 선생님 화면에서 한눈에 보기 (방별 등수와 금액)
