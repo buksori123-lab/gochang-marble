@@ -2354,6 +2354,7 @@
         const g = buildingGroups[k];
         if (g.userData.stage === 4 && LANDMARK_MODELS[k]) updateTileBuilding(+k, 4, g.userData.color);
       });
+      swapTokenModels();
     }
     function loadModels() {
       if (!THREE.GLTFLoader) return;

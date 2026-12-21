@@ -122,7 +122,7 @@ def cyl(rt, rb, h, x=0, y=0, z=0, seg=16, caps=True, bevel=0.0):
 
 def sphere(r, x=0, y=0, z=0, sub=2, sx=1, sy=1, sz=1, rough_amt=0.0, nscale=3.0, seed=0.0):
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=sub + (1 if HQ and sub >= 2 else 0), radius=r)
+    bmesh.ops.create_icosphere(bm, subdivisions=sub + (1 if HQ and sub == 2 else 0), radius=r)
     for v in bm.verts:
         if rough_amt:
             n = noise.noise(v.co * nscale + Vector((seed, seed * 1.7, seed * 2.3)))
@@ -886,10 +886,42 @@ def loft(points, radii, seg=16, squash=(1.0, 1.0)):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return bm
 
-def eyes(A, ex, ey, ez, r=0.045, sy=1.25, look=0.0):
+def eyes(A, ex, ey, ez, r=0.045, sy=1.25, look=0.0, iris=0x6b3a1e):
+    if HQ:
+        # 애니메이션 영화 같은 눈: 흰자, 홍채, 동공, 반짝이 두 개
+        for s in (-1, 1):
+            A.add(ell(r, s * ex, ey, ez, sx=0.9, sy=sy, sz=0.7), mat("EYE_W", 0xffffff, 0.2, coat=1.0), smooth=True)
+            A.add(ell(r * 0.74, s * ex, ey - r * 0.06, ez + r * 0.5, sx=0.9, sy=sy, sz=0.35), mat("IRIS_%06x" % iris, iris, 0.25, coat=1.0), smooth=True)
+            A.add(ell(r * 0.42, s * ex, ey - r * 0.06, ez + r * 0.68, sx=0.9, sy=sy, sz=0.3), mat("EYE", 0x15171c, 0.05, coat=1.0), smooth=True)
+            A.add(ell(r * 0.2, s * ex + r * 0.25, ey + r * 0.32, ez + r * 0.84, sub=2), mat("EYE_HI", 0xffffff, 0.2, emit=0xffffff), smooth=True)
+            A.add(ell(r * 0.09, s * ex - r * 0.2, ey - r * 0.32, ez + r * 0.82, sub=1), mat("EYE_HI", 0xffffff, 0.2, emit=0xffffff), smooth=True)
+        return
     for s in (-1, 1):
         A.add(ell(r, s * ex, ey, ez, sx=0.9, sy=sy, sz=0.7), mat("EYE", 0x15171c, 0.05, coat=1.0), smooth=True)
         A.add(ell(r * 0.32, s * ex + r * 0.3, ey + r * 0.45, ez + r * 0.55, sub=2), mat("EYE_HI", 0xffffff, 0.2, emit=0xffffff), smooth=True)
+
+def fuzz(A, c, R, n, L, pick, skip=None, droop=0.35, w=0.008):
+    """털: 타원체 표면에 가는 털 가닥을 심어요 (고급 모델). pick(d)는 방향에 따른 재질."""
+    cx, cy, cz = c; rx, ry, rz = R
+    bm_by_mat = {}
+    for k in range(n):
+        u = random.uniform(-1, 1); a = random.random() * math.pi * 2; rr = math.sqrt(1 - u * u)
+        d = Vector((rr * math.cos(a), u, rr * math.sin(a)))
+        if skip and skip(d):
+            continue
+        p = Vector((cx + d.x * rx * 0.96, cy + d.y * ry * 0.96, cz + d.z * rz * 0.96))
+        nrm = Vector((d.x / rx, d.y / ry, d.z / rz)).normalized()
+        ln = L * random.uniform(0.7, 1.2)
+        tip = p + nrm * ln + Vector((0, -ln * droop, 0))
+        t1 = nrm.orthogonal().normalized(); t2 = nrm.cross(t1).normalized()
+        m = pick(d)
+        bm = bm_by_mat.setdefault(m.name, (bmesh.new(), m))[0]
+        base = [bm.verts.new(G(*(p + (t1 * math.cos(q) + t2 * math.sin(q)) * w))) for q in (0, 2.094, 4.189)]
+        tv = bm.verts.new(G(*tip))
+        for i in range(3):
+            bm.faces.new((base[i], base[(i + 1) % 3], tv))
+    for bm, m in bm_by_mat.values():
+        A.add(bm, m, smooth=True)
 
 def blush(A, x, y, z, r=0.04):
     for s in (-1, 1):
@@ -918,8 +950,20 @@ def build_fox():
         A.add(ell(0.08, s * 0.15, 0.7, 0.13, sy=0.65, sz=0.6), white, smooth=True)
     A.add(ell(0.085, 0, 0.73, 0.21, sy=0.7, sz=1.3), white, smooth=True)
     A.add(ell(0.03, 0, 0.75, 0.32, sy=0.8), mat("NOSE", 0x1b1b1f, 0.15, coat=1.0), smooth=True)
-    eyes(A, 0.095, 0.84, 0.235)
+    eyes(A, 0.095, 0.84, 0.235, iris=0xc8781e)
     blush(A, 0.16, 0.76, 0.2)
+    if HQ:
+        for s in (-1, 1):  # 볼털
+            for k in range(4):
+                t = cyl(0.0, 0.03, 0.09, 0, 0, 0, seg=6)
+                transform(t, rz=-s * (1.9 + k * 0.18))
+                bmesh.ops.translate(t, vec=G(s * 0.25, 0.72 - k * 0.025, 0.08 - k * 0.02), verts=t.verts)
+                A.add(t, white, smooth=True)
+            for k in range(3):  # 수염
+                wk = cyl(0.002, 0.003, 0.16, 0, 0, 0, seg=4)
+                transform(wk, rz=-s * (1.45 + (k - 1) * 0.15))
+                bmesh.ops.translate(wk, vec=G(s * 0.05, 0.73 + (k - 1) * 0.015, 0.3), verts=wk.verts)
+                A.add(wk, mat("WHISKER", 0x2b2018, 0.5))
     for s in (-1, 1):
         ear = cyl(0.0, 0.085, 0.2, 0, 0, 0, seg=14)
         transform(ear, rz=-s * 0.35)
@@ -957,7 +1001,9 @@ def build_dolphin():
         transform(fk, ry=s * 0.4)
         bmesh.ops.translate(fk, vec=G(s * 0.11, 0.03, 0.06), verts=fk.verts)
         A.add(fk, skin, smooth=True)
-    eyes(A, 0.115, 0.92, 0.17, r=0.04)
+    eyes(A, 0.115, 0.92, 0.17, r=0.04, iris=0x2f5a8a)
+    if HQ:
+        A.add(ell(0.02, 0, 1.0, 0.02, sy=0.4, sz=0.6, sub=2), mat("BLOWHOLE", 0x2a4a70, 0.3, coat=1.0), smooth=True)
     blush(A, 0.14, 0.85, 0.16, r=0.035)
     scarf(A, 0.7, 0.17, 0.04)
     A.add(cyl(0.3, 0.34, 0.06, 0, 0, 0, seg=32, bevel=0.02), mat("WAVE", 0xbfe8ff, 0.2, coat=1.0), smooth=True)
@@ -985,7 +1031,13 @@ def build_chick():
     transform(beak, rx=math.pi / 2)
     bmesh.ops.translate(beak, vec=G(0, 0.74, 0.24), verts=beak.verts)
     A.add(beak, orange, smooth=True)
-    eyes(A, 0.09, 0.82, 0.2, r=0.042)
+    eyes(A, 0.09, 0.82, 0.2, r=0.042, iris=0x5a3a1a)
+    if HQ:
+        # 머리 위 솜털 몇 가닥
+        for k in range(5):
+            t = ell(0.012, -0.05 + k * 0.025, 1.08, 0.0, sy=3.0, sub=1)
+            transform(t, rz=(k - 2) * 0.25, about=(-0.05 + k * 0.025, 1.02, 0.0))
+            A.add(t, yel, smooth=True)
     blush(A, 0.15, 0.74, 0.17)
     for s in (-1, 1):  # 나비넥타이
         b = cyl(0.0, 0.06, 0.1, 0, 0, 0, seg=12)
@@ -1011,7 +1063,15 @@ def build_frog():
     for s in (-1, 1):
         A.add(ell(0.1, s * 0.15, 0.79, 0.06), gr, smooth=True)
         A.add(ell(0.07, s * 0.15, 0.81, 0.12, sz=0.8), mat("EYE_W", 0xffffff, 0.2, coat=1.0), smooth=True)
-    eyes(A, 0.15, 0.81, 0.17, r=0.04, sy=1.1)
+    eyes(A, 0.15, 0.81, 0.17, r=0.04, sy=1.1, iris=0xb08a1a)
+    if HQ:
+        spot = mat("FROG_SPOT", 0x2f7d2c, 0.4, coat=0.9)
+        for k in range(14):
+            a = random.uniform(-2.6, 2.6); u = random.uniform(-0.2, 0.75)
+            dx, dy, dz = math.sin(a) * math.sqrt(1 - u * u), u, -math.cos(a) * math.sqrt(1 - u * u)
+            if dz > 0.3:
+                continue
+            A.add(ell(0.035 + random.random() * 0.02, dx * 0.32, 0.3 + dy * 0.285, dz * 0.3, sub=2, sz=0.4), spot, smooth=True)
     blush(A, 0.2, 0.6, 0.2)
     smile = torus(0.11, 0.012, 0, 0, 0, seg=18, segr=6, arc=math.pi)
     transform(smile, rx=math.pi / 2 + 0.35)
@@ -1241,7 +1301,8 @@ def bake_ao(objs):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if HQ:
-        objs = [build_eupseong(), build_dolmen(), build_seonunsa(), build_ungok(), build_sangha()]
+        objs = [build_eupseong(), build_dolmen(), build_seonunsa(), build_ungok(), build_sangha(),
+                build_fox(), build_dolphin(), build_chick(), build_frog()]
     else:
         objs = [build_house(), build_office(), build_hotel(), build_tower(),
                 build_eupseong(), build_dolmen(), build_seonunsa(), build_ungok(), build_sangha()]

@@ -137,7 +137,7 @@ npx @gltf-transform/cli quantize /tmp/w.glb models/gochang.glb   # 4MB → 2.7MB
   - [x] 5. 명소 고해상도 모델 `models/gochang_hq.glb` (선운사, 고창읍성, 고인돌, 운곡습지, 상하농원), 고급에서만 불러오기
     - 만들기: `bl/bin/python blender/build_models.py --hq` → weld → quantize (일반 모델과 같은 방법). `HQ` 플래그가 켜지면 원·구가 더 매끈해지고, 둥근 수키와 줄과 막새(`roof_end_tiles`), 단청 무늬, 풍경, 삼층 석탑, 성 안 소나무·깃발, 풀포기, 갈대·연꽃, 양·꽃밭이 더해짐.
     - 게임: `loadHQModels`(고급을 고를 때만 받음), `useHQModels(on)`가 `MODELS`의 명소 모델을 바꾸고 다 지은 명소를 다시 그림. 원래 모델은 `MODELS_BASE`.
-  - [ ] 6. 말 캐릭터 반실사
+  - [x] 6. 말 캐릭터 반실사 (고급 모드: 홍채·눈 하이라이트, 여우 볼털·수염, 병아리 머리 솜털, 개구리 점무늬, 돌고래 숨구멍. 털 가닥은 가시처럼 보여 뺐어요)
   - [ ] SSAO(구석 음영)는 무거워서 보류
 
 ## 계절
