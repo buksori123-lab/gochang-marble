@@ -115,6 +115,25 @@ npx @gltf-transform/cli quantize /tmp/w.glb models/gochang.glb   # 4MB → 2.7MB
 - 양자화하면 크기 보정값이 노드 변환에 들어갑니다. 그래서 `cloneModel`은 복제본의 변환을 건드리지 않고 빈 그룹으로 감쌉니다. 위치나 크기를 바꿀 때는 감싼 그룹을 바꾸세요.
 - Draco 압축은 쓰지 않습니다 (해독기를 따로 불러와야 해서).
 
+## 그래픽 설정과 실사 모드 (진행 중)
+
+- 오른쪽 위 ⚙️ 버튼: 🐢 가볍게 / 🙂 보통 / ✨ 고급(실사). 고른 값은 `localStorage`의 `gochang-gfx`에 저장. 코드는 `gfx`, `applyGfx(level, save)`, `toggleGfxMenu`.
+- 고르지 않았으면 기본은 보통 (메모리 2GB 이하·코어 2개 이하면 가볍게). 게임 시작 후 2~7초 동안 FPS를 재서 22 미만이면 자동으로 가볍게 (`startGfxProbe`, `tickGfxProbe`). 고급에서 24 미만이면 안내만 함.
+- 가볍게: 그림자 끔, 화면 배율 1, 먼 나무 숨김, 꽃잎/눈 250개. 보통: 배율 1.5. 고급: 배율 2, 그림자 맵 4096.
+- 고급에서만:
+  - 후처리 `lib/postfx.js`(three r128 EffectComposer·RenderPass·ShaderPass·UnrealBloomPass를 하나로 묶음, 고급을 고를 때만 불러옴). 약한 블룸 + 색 보정(`GradeShader`: 대비·비네트·따뜻한 색).
+  - 주의: 컴포저의 렌더 타깃을 `sRGBEncoding`으로 만들어 화면과 똑같이 그림 (하늘·안개 색이 화면 기준이라서). 감마 보정 패스는 넣지 않음.
+  - 바람에 흔들리는 풀잎 60,000개와 보리 이삭 (`buildGrassField`, `windMaterial`, `WIND_U`). 계절 색도 따라감.
+  - 물 잔물결 노멀맵 (`createWaterNormalTexture`, `registerWater`, `applyWaterLook`): 보드 연못, 바다, 습지.
+- 실사 모드 남은 순서:
+  - [x] 1. 그래픽 설정 + 느린 기기 자동 감지
+  - [x] 2. 후처리 (블룸, 색 보정)
+  - [x] 4. 흔들리는 풀·보리, 물 잔물결
+  - [ ] 3. 사진 같은 질감(PBR): 돌·나무·기와·흙·모래 (CC0 사이트가 막혀 있으면 Blender로 구워서), 고급에서만 받기
+  - [ ] 5. 명소 고해상도 모델 `models/gochang_hq.glb` (선운사, 고창읍성, 고인돌, 운곡습지, 상하농원), 고급에서만 불러오기
+  - [ ] 6. 말 캐릭터 반실사
+  - [ ] SSAO(구석 음영)는 무거워서 보류
+
 ## 계절
 
 - 플레이어마다 `laps`(출발을 지난 횟수)가 있고, 계절 = 파산하지 않은 플레이어 중 가장 작은 `laps` % 4 (0 봄, 1 여름, 2 가을, 3 겨울). `players`가 그대로 동기화되므로 온라인에서도 모든 기기가 같은 계절을 계산합니다 (`computeSeason`, `updateSeason`은 `syncVisuals`와 출발 통과 때 불림).
