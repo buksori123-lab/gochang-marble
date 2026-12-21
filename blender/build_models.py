@@ -27,7 +27,7 @@ def srgb_to_linear(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 MATS = {}
-def mat(name, hexcol, rough=0.6, metal=0.0, emit=None):
+def mat(name, hexcol, rough=0.6, metal=0.0, emit=None, coat=0.0):
     if name in MATS:
         return MATS[name]
     m = bpy.data.materials.new(name)
@@ -37,6 +37,9 @@ def mat(name, hexcol, rough=0.6, metal=0.0, emit=None):
     b.inputs["Base Color"].default_value = (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(bl), 1)
     b.inputs["Roughness"].default_value = rough
     b.inputs["Metallic"].default_value = metal
+    if coat:
+        b.inputs["Coat Weight"].default_value = coat
+        b.inputs["Coat Roughness"].default_value = 0.08
     if emit is not None:
         er, eg, eb = ((emit >> 16) & 255) / 255, ((emit >> 8) & 255) / 255, (emit & 255) / 255
         b.inputs["Emission Color"].default_value = (srgb_to_linear(er), srgb_to_linear(eg), srgb_to_linear(eb), 1)
@@ -686,6 +689,378 @@ def build_trees():
         out.append(A.build())
     return out
 
+
+# ================================================================ 캐릭터와 풍경 소품
+def ell(r, x, y, z, sx=1, sy=1, sz=1, sub=3):
+    """부드러운 타원체."""
+    return sphere(r, x, y, z, sub=sub, sx=sx, sy=sy, sz=sz)
+
+def torus(R, r, x, y, z, seg=28, segr=10, arc=math.pi * 2, tilt=0.0):
+    """바닥과 나란한 도넛 (목도리 등). arc로 일부만 만들 수 있음."""
+    bm = bmesh.new()
+    full = arc >= math.pi * 2 - 1e-6
+    nu = seg if full else seg + 1
+    rings = []
+    for i in range(nu):
+        a = arc * i / seg
+        ring = []
+        for j in range(segr):
+            b = math.pi * 2 * j / segr
+            px = (R + r * math.cos(b)) * math.cos(a)
+            pz = (R + r * math.cos(b)) * math.sin(a)
+            py = r * math.sin(b)
+            ring.append(bm.verts.new(G(px, py, pz)))
+        rings.append(ring)
+    for i in range(seg if full else seg):
+        a, b_ = rings[i], rings[(i + 1) % nu]
+        for j in range(segr):
+            bm.faces.new((a[j], a[(j + 1) % segr], b_[(j + 1) % segr], b_[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    if tilt:
+        transform(bm, rx=tilt)
+    bmesh.ops.translate(bm, vec=G(x, y, z), verts=bm.verts)
+    return bm
+
+def loft(points, radii, seg=16, squash=(1.0, 1.0)):
+    """점들을 따라가는 관(꼬리, 몸통). points는 게임 좌표, radii는 각 점의 반지름."""
+    bm = bmesh.new()
+    pts = [Vector(p) for p in points]
+    rings = []
+    for i, p in enumerate(pts):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        up = Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0))
+        n1 = t.cross(up).normalized(); n2 = t.cross(n1).normalized()
+        ring = []
+        for j in range(seg):
+            a = math.pi * 2 * j / seg
+            off = n1 * math.cos(a) * radii[i] * squash[0] + n2 * math.sin(a) * radii[i] * squash[1]
+            q = p + off
+            ring.append(bm.verts.new(G(q.x, q.y, q.z)))
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        for j in range(seg):
+            bm.faces.new((rings[i][j], rings[i][(j + 1) % seg], rings[i + 1][(j + 1) % seg], rings[i + 1][j]))
+    for k, ring in ((0, rings[0]), (-1, rings[-1])):
+        c = pts[k]
+        cv = bm.verts.new(G(c.x, c.y, c.z))
+        for j in range(seg):
+            bm.faces.new((ring[j], ring[(j + 1) % seg], cv))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+def eyes(A, ex, ey, ez, r=0.045, sy=1.25, look=0.0):
+    for s in (-1, 1):
+        A.add(ell(r, s * ex, ey, ez, sx=0.9, sy=sy, sz=0.7), mat("EYE", 0x15171c, 0.05, coat=1.0), smooth=True)
+        A.add(ell(r * 0.32, s * ex + r * 0.3, ey + r * 0.45, ez + r * 0.55, sub=2), mat("EYE_HI", 0xffffff, 0.2, emit=0xffffff), smooth=True)
+
+def blush(A, x, y, z, r=0.04):
+    for s in (-1, 1):
+        A.add(ell(r, s * x, y, z, sy=0.6, sz=0.35, sub=2), mat("BLUSH", 0xff8fa3, 0.6), smooth=True)
+
+def scarf(A, y, R, z=0.0):
+    A.add(torus(R, 0.045, 0, y, z, seg=28, segr=10), OWN(), smooth=True)
+    tail = box(0.08, 0.16, 0.03, 0.07, y - 0.09, z + R + 0.01, bevel=0.012, step=0)
+    transform(tail, rz=-0.25, about=(0.07, y, z + R))
+    A.add(tail, OWN())
+
+def build_fox():
+    A = Asset("K_fox")
+    fur = mat("FOX", 0xf08a3a, 0.5, coat=0.5); white = mat("FUR_W", 0xfff7ee, 0.6, coat=0.3)
+    dark = mat("FOX_D", 0x4a2a1c, 0.6, coat=0.3)
+    for s in (-1, 1):
+        A.add(ell(0.075, s * 0.12, 0.045, 0.1, sy=0.6, sz=1.35), dark, smooth=True)
+    A.add(ell(0.26, 0, 0.33, 0, sx=0.95, sy=1.12, sz=0.88), fur, smooth=True)
+    A.add(ell(0.17, 0, 0.32, 0.13, sy=1.25, sz=0.55), white, smooth=True)
+    for s in (-1, 1):
+        A.add(ell(0.065, s * 0.15, 0.27, 0.14, sy=1.9), fur, smooth=True)
+        A.add(ell(0.06, s * 0.15, 0.13, 0.17, sy=0.8, sz=1.1), dark, smooth=True)
+    scarf(A, 0.56, 0.16)
+    A.add(ell(0.24, 0, 0.8, 0.02, sx=1.12, sy=0.95), fur, smooth=True)
+    for s in (-1, 1):
+        A.add(ell(0.08, s * 0.15, 0.7, 0.13, sy=0.65, sz=0.6), white, smooth=True)
+    A.add(ell(0.085, 0, 0.73, 0.21, sy=0.7, sz=1.3), white, smooth=True)
+    A.add(ell(0.03, 0, 0.75, 0.32, sy=0.8), mat("NOSE", 0x1b1b1f, 0.15, coat=1.0), smooth=True)
+    eyes(A, 0.095, 0.84, 0.235)
+    blush(A, 0.16, 0.76, 0.2)
+    for s in (-1, 1):
+        ear = cyl(0.0, 0.085, 0.2, 0, 0, 0, seg=14)
+        transform(ear, rz=-s * 0.35)
+        bmesh.ops.translate(ear, vec=G(s * 0.13, 0.93, -0.01), verts=ear.verts)
+        A.add(ear, fur, smooth=True)
+        inner = cyl(0.0, 0.05, 0.13, 0, 0, 0, seg=12)
+        transform(inner, rz=-s * 0.35)
+        bmesh.ops.translate(inner, vec=G(s * 0.13, 0.95, 0.03), verts=inner.verts)
+        A.add(inner, dark, smooth=True)
+    tail_pts = [(0, 0.16, -0.18), (0.05, 0.24, -0.32), (0.13, 0.4, -0.4), (0.18, 0.58, -0.38), (0.19, 0.7, -0.32)]
+    A.add(loft(tail_pts, [0.06, 0.11, 0.13, 0.11, 0.0], seg=16), fur, smooth=True)
+    A.add(ell(0.075, 0.19, 0.69, -0.33, sy=1.1), white, smooth=True)
+    return A.build()
+
+def build_dolphin():
+    A = Asset("K_dolphin")
+    skin = mat("DOLPHIN", 0x5b9bd5, 0.3, coat=1.0); belly = mat("DOLPHIN_B", 0xeef6ff, 0.35, coat=0.8)
+    spine = [(0, 0.02, -0.06), (0, 0.18, -0.03), (0, 0.42, 0.0), (0, 0.66, 0.04), (0, 0.86, 0.08), (0, 1.0, 0.1)]
+    A.add(loft(spine, [0.05, 0.15, 0.2, 0.19, 0.16, 0.0], seg=20), skin, smooth=True)
+    A.add(loft([(0, 0.88, 0.18), (0, 0.86, 0.27), (0, 0.85, 0.34)], [0.075, 0.05, 0.0], seg=14), skin, smooth=True)
+    A.add(ell(0.15, 0, 0.5, 0.145, sy=2.3, sz=0.5, sub=4), belly, smooth=True)
+    A.add(ell(0.06, 0, 0.82, 0.225, sx=1.2, sy=0.6, sz=0.8, sub=4), belly, smooth=True)
+    fin = cyl(0.0, 0.09, 0.2, 0, 0, 0, seg=12)
+    for v in fin.verts:
+        v.co.x *= 0.3
+    transform(fin, rx=-0.7)
+    bmesh.ops.translate(fin, vec=G(0, 0.6, -0.16), verts=fin.verts)
+    A.add(fin, skin, smooth=True)
+    for s in (-1, 1):
+        fl = ell(0.12, 0, 0, 0, sx=0.35, sy=0.18, sz=1.0)
+        transform(fl, ry=s * 0.5, rz=s * 0.6)
+        bmesh.ops.translate(fl, vec=G(s * 0.2, 0.5, 0.04), verts=fl.verts)
+        A.add(fl, skin, smooth=True)
+        fk = ell(0.13, 0, 0, 0, sx=1.0, sy=0.15, sz=0.55)
+        transform(fk, ry=s * 0.4)
+        bmesh.ops.translate(fk, vec=G(s * 0.11, 0.03, 0.06), verts=fk.verts)
+        A.add(fk, skin, smooth=True)
+    eyes(A, 0.115, 0.92, 0.17, r=0.04)
+    blush(A, 0.14, 0.85, 0.16, r=0.035)
+    scarf(A, 0.7, 0.17, 0.04)
+    A.add(cyl(0.3, 0.34, 0.06, 0, 0, 0, seg=32, bevel=0.02), mat("WAVE", 0xbfe8ff, 0.2, coat=1.0), smooth=True)
+    return A.build()
+
+def build_chick():
+    A = Asset("K_chick")
+    yel = mat("CHICK", 0xffd23f, 0.55, coat=0.4); orange = mat("BEAK", 0xff9a1f, 0.35, coat=0.8)
+    for s in (-1, 1):
+        for k in (-1, 0, 1):
+            A.add(ell(0.035, s * 0.12 + k * 0.035, 0.02, 0.12 + (0.03 if k == 0 else 0.0), sy=0.5, sz=1.6, sub=2), orange, smooth=True)
+    A.add(ell(0.31, 0, 0.36, 0, sy=1.02), yel, smooth=True)
+    A.add(ell(0.2, 0, 0.32, 0.15, sy=1.1, sz=0.5), mat("CHICK_B", 0xfff1a8, 0.6), smooth=True)
+    for s in (-1, 1):
+        w = ell(0.13, 0, 0, 0, sx=0.45, sy=1.0, sz=0.75)
+        transform(w, rz=s * 0.45)
+        bmesh.ops.translate(w, vec=G(s * 0.29, 0.38, -0.01), verts=w.verts)
+        A.add(w, yel, smooth=True)
+    A.add(ell(0.23, 0, 0.78, 0.02), yel, smooth=True)
+    for k, (dx, h) in enumerate(((-0.04, 0.1), (0.0, 0.14), (0.045, 0.09))):
+        t = ell(0.03, dx, 1.0 + h / 2, -0.02, sy=2.2, sub=2)
+        transform(t, rz=-dx * 6, about=(dx, 1.0, -0.02))
+        A.add(t, yel, smooth=True)
+    beak = cyl(0.0, 0.055, 0.1, 0, 0, 0, seg=14)
+    transform(beak, rx=math.pi / 2)
+    bmesh.ops.translate(beak, vec=G(0, 0.74, 0.24), verts=beak.verts)
+    A.add(beak, orange, smooth=True)
+    eyes(A, 0.09, 0.82, 0.2, r=0.042)
+    blush(A, 0.15, 0.74, 0.17)
+    for s in (-1, 1):  # 나비넥타이
+        b = cyl(0.0, 0.06, 0.1, 0, 0, 0, seg=12)
+        transform(b, rz=s * math.pi / 2)
+        bmesh.ops.translate(b, vec=G(s * 0.05, 0.6, 0.26), verts=b.verts)
+        A.add(b, OWN(), smooth=True)
+    A.add(ell(0.03, 0, 0.6, 0.27), OWN(), smooth=True)
+    return A.build()
+
+def build_frog():
+    A = Asset("K_frog")
+    gr = mat("FROG", 0x4fb648, 0.4, coat=0.9); pale = mat("FROG_B", 0xd8f0a8, 0.5, coat=0.5)
+    for s in (-1, 1):
+        A.add(ell(0.13, s * 0.24, 0.1, -0.02, sx=0.85, sy=0.6, sz=1.35), gr, smooth=True)
+        for k in (-1, 0, 1):
+            A.add(ell(0.03, s * 0.27 + k * 0.045, 0.02, 0.15 + abs(k) * -0.02, sy=0.45, sz=1.5, sub=2), gr, smooth=True)
+    A.add(ell(0.3, 0, 0.3, 0, sx=1.08, sy=0.95), gr, smooth=True)
+    A.add(ell(0.22, 0, 0.27, 0.14, sy=1.05, sz=0.5), pale, smooth=True)
+    for s in (-1, 1):
+        A.add(ell(0.06, s * 0.16, 0.2, 0.2, sy=1.6), gr, smooth=True)
+    scarf(A, 0.47, 0.2, 0.02)
+    A.add(ell(0.26, 0, 0.63, 0.04, sx=1.25, sy=0.72), gr, smooth=True)
+    for s in (-1, 1):
+        A.add(ell(0.1, s * 0.15, 0.79, 0.06), gr, smooth=True)
+        A.add(ell(0.07, s * 0.15, 0.81, 0.12, sz=0.8), mat("EYE_W", 0xffffff, 0.2, coat=1.0), smooth=True)
+    eyes(A, 0.15, 0.81, 0.17, r=0.04, sy=1.1)
+    blush(A, 0.2, 0.6, 0.2)
+    smile = torus(0.11, 0.012, 0, 0, 0, seg=18, segr=6, arc=math.pi)
+    transform(smile, rx=math.pi / 2 + 0.35)
+    bmesh.ops.translate(smile, vec=G(0, 0.6, 0.25), verts=smile.verts)
+    A.add(smile, mat("MOUTH", 0x2b3344, 0.4), smooth=True)
+    return A.build()
+
+# ---------------- 원시인 (관절마다 피벗이 있어 게임에서 움직일 수 있음)
+def joint(parent, name, at):
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.parent = parent
+    e.location = G(*at)
+    return e
+
+def attach(empty, asset):
+    ob = asset.build()
+    ob.parent = empty
+    return ob
+
+def build_caveman():
+    skin = mat("SKIN_CM", 0xd99a6c, 0.6, coat=0.2); fur = mat("FUR_CM", 0x8a5a32, 0.85)
+    spot = mat("FUR_SPOT", 0x4a2c16, 0.85); hair = mat("HAIR_CM", 0x3a2416, 0.8)
+    A = Asset("C_caveman")
+    A.add(ell(0.2, 0, 0.47, 0, sx=1.05, sy=1.3, sz=0.82), fur, smooth=True)
+    A.add(ell(0.075, 0.13, 0.66, 0.0, sy=0.9), skin, smooth=True)  # 드러난 어깨
+    for k, (sx_, sy_) in enumerate(((-0.08, 0.5), (0.06, 0.38), (-0.02, 0.3), (0.1, 0.55), (-0.12, 0.4))):
+        A.add(ell(0.03, sx_, sy_, 0.15, sx=1.3, sz=0.3, sub=2), spot, smooth=True)
+    A.add(torus(0.17, 0.02, 0, 0.32, 0, seg=24, segr=6), mat("ROPE", 0xc8a46a, 0.9), smooth=True)
+    root = A.build()
+    # 머리
+    H = Asset("cm_head_mesh")
+    H.add(ell(0.13, 0, 0.1, 0, sy=1.05), skin, smooth=True)
+    H.add(ell(0.12, 0, 0.16, -0.03, sx=1.1, sy=0.8), hair, smooth=True)
+    for a in range(7):
+        ang = a / 7 * math.pi * 1.6 - 0.8
+        H.add(ell(0.05, math.sin(ang) * 0.12, 0.2 + math.cos(ang) * 0.03, -0.05 + math.cos(ang) * -0.03, sub=2), hair, smooth=True)
+    H.add(ell(0.1, 0, 0.02, 0.07, sx=1.1, sy=0.9, sz=0.7), hair, smooth=True)  # 수염
+    H.add(ell(0.11, 0, 0.16, 0.06, sx=1.0, sy=0.25, sz=0.6), hair, smooth=True)  # 눈썹
+    H.add(ell(0.03, 0, 0.1, 0.13, sy=0.9), skin, smooth=True)
+    eyes(H, 0.045, 0.13, 0.12, r=0.022)
+    attach(joint(root, "cm_head", (0, 0.72, 0)), H)
+    # 팔
+    for s, nm in ((-1, "cm_armL"), (1, "cm_armR")):
+        Ar = Asset(nm + "_mesh")
+        Ar.add(ell(0.055, 0, -0.14, 0, sy=2.6), skin, smooth=True)
+        Ar.add(ell(0.05, 0, -0.3, 0.02), skin, smooth=True)
+        if s > 0:  # 몽둥이
+            club = loft([(0, -0.3, 0.0), (0, -0.28, 0.16), (0, -0.25, 0.36)], [0.022, 0.04, 0.0], seg=10)
+            Ar.add(club, WOOD(), smooth=True)
+            Ar.add(ell(0.065, 0, -0.26, 0.3, sy=0.9, sz=1.3), DARKWOOD(), smooth=True)
+        attach(joint(root, nm, (s * 0.2, 0.64, 0)), Ar)
+    for s, nm in ((-1, "cm_legL"), (1, "cm_legR")):
+        Lg = Asset(nm + "_mesh")
+        Lg.add(ell(0.06, 0, -0.12, 0, sy=2.1), skin, smooth=True)
+        Lg.add(ell(0.07, 0, -0.27, 0.035, sy=0.6, sz=1.5), fur, smooth=True)
+        attach(joint(root, nm, (s * 0.09, 0.3, 0)), Lg)
+    return root
+
+# ---------------- 인어 (바위에 앉아 손과 꼬리를 흔듦)
+def build_mermaid():
+    skin = mat("SKIN_MM", 0xf2c4a0, 0.55, coat=0.2)
+    tailm = mat("MM_TAIL", 0x19a99a, 0.25, coat=1.0); fin = mat("MM_FIN", 0x7fe3d0, 0.3, coat=0.8)
+    hairm = mat("MM_HAIR", 0x7a4a8c, 0.5, coat=0.3); top = mat("MM_TOP", 0xff8fb1, 0.4, coat=0.6)
+    A = Asset("P_mermaid")
+    A.add(slab(0.95, 0.42, 0.7, 0, 0.21, 0, seed=3.3, amt=0.25), STONE_DARK())
+    for k in range(6):
+        A.add(sphere(0.025, -0.3 + k * 0.12, 0.08 + (k % 2) * 0.1, 0.33, sub=1), mat("BARNACLE", 0xe8e0d0, 0.8))
+    tail = [(0, 0.5, 0.0), (0.15, 0.48, 0.08), (0.33, 0.46, 0.12), (0.5, 0.36, 0.14), (0.58, 0.2, 0.16)]
+    A.add(loft(tail, [0.11, 0.105, 0.09, 0.065, 0.035], seg=18), tailm, smooth=True)
+    A.add(torus(0.1, 0.018, 0, 0.5, 0, seg=20, segr=6), fin, smooth=True)
+    A.add(ell(0.095, 0, 0.66, 0, sy=1.6, sz=0.8), skin, smooth=True)
+    A.add(ell(0.1, 0, 0.66, 0.0, sy=0.42, sz=0.85), top, smooth=True)
+    A.add(ell(0.105, 0, 0.92, 0.01), skin, smooth=True)
+    eyes(A, 0.04, 0.93, 0.1, r=0.026)
+    blush(A, 0.065, 0.9, 0.09, r=0.02)
+    A.add(ell(0.012, 0, 0.9, 0.11, sy=0.6, sub=1), mat("LIPS", 0xe0607a, 0.4), smooth=True)
+    A.add(ell(0.115, 0, 0.97, -0.02, sx=1.05, sy=0.85), hairm, smooth=True)
+    for k in range(5):
+        x0 = -0.08 + k * 0.04
+        strand = loft([(x0, 0.96, -0.06), (x0 * 1.3, 0.82, -0.1), (x0 * 1.1 + 0.02 * math.sin(k), 0.62, -0.1)], [0.04, 0.035, 0.0], seg=10)
+        A.add(strand, hairm, smooth=True)
+    star = bmesh.new()
+    A.add(ell(0.025, 0.08, 1.02, 0.03, sy=0.5, sub=2), mat("STARFISH", 0xffa64d, 0.5), smooth=True)
+    star.free()
+    A.add(ell(0.035, -0.12, 0.62, 0.05, sy=2.0), skin, smooth=True)  # 왼팔(바위를 짚음)
+    root = A.build()
+    R = Asset("mm_armR_mesh")
+    R.add(ell(0.032, 0, 0.11, 0, sy=2.6), skin, smooth=True)
+    R.add(ell(0.035, 0, 0.23, 0), skin, smooth=True)
+    attach(joint(root, "mm_armR", (0.1, 0.74, 0)), R)
+    F = Asset("mm_fin_mesh")
+    for s in (-1, 1):
+        f = ell(0.1, 0, 0, 0, sx=1.0, sy=0.16, sz=0.5)
+        transform(f, ry=s * 0.55)
+        bmesh.ops.translate(f, vec=G(0.05, 0.0, s * 0.06), verts=f.verts)
+        F.add(f, fin, smooth=True)
+    attach(joint(root, "mm_fin", (0.6, 0.15, 0.16)), F)
+    return root
+
+# ---------------- 조개와 불가사리
+def build_shells():
+    out = []
+    A = Asset("P_scallop")
+    for k in range(9):
+        a = -0.9 + k * 0.225
+        rib = ell(0.05, 0, 0, 0, sx=0.35, sy=0.25, sz=1.0)
+        bmesh.ops.translate(rib, vec=G(0, 0, 0.05), verts=rib.verts)
+        transform(rib, ry=a)
+        A.add(rib, mat("SHELL_P", 0xffb6a6, 0.45, coat=0.6), smooth=True)
+    A.add(box(0.06, 0.02, 0.03, 0, 0.0, -0.005, bevel=0.008), mat("SHELL_P", 0xffb6a6, 0.45, coat=0.6))
+    out.append(A.build())
+    A = Asset("P_conch")
+    pts, rad = [], []
+    for k in range(14):
+        t = k / 13
+        a = t * math.pi * 4
+        r = 0.05 * (1 - t)
+        pts.append((math.cos(a) * r, 0.02 + t * 0.12, math.sin(a) * r)); rad.append(0.045 * (1 - t) + 0.004)
+    A.add(loft(pts, rad, seg=12), mat("SHELL_C", 0xf6e3c8, 0.4, coat=0.6), smooth=True)
+    out.append(A.build())
+    A = Asset("P_starfish")
+    for k in range(5):
+        arm = loft([(0, 0.015, 0), (0.06, 0.015, 0), (0.12, 0.012, 0)], [0.03, 0.022, 0.0], seg=8, squash=(1.0, 0.5))
+        transform(arm, ry=k * math.pi * 2 / 5)
+        A.add(arm, mat("STARFISH", 0xffa64d, 0.5), smooth=True)
+    out.append(A.build())
+    return out
+
+# ---------------- 고인돌 공원
+def build_park_props():
+    out = []
+    A = Asset("P_dolmen_table")  # 탁자식
+    A.add(slab(0.18, 0.62, 0.5, -0.32, 0.31, 0, seed=7.1), STONE_DARK())
+    A.add(slab(0.17, 0.6, 0.48, 0.32, 0.3, 0.02, seed=8.4), STONE_DARK())
+    cap = slab(1.2, 0.22, 0.85, 0, 0.72, 0, seed=9.9, amt=0.3)
+    transform(cap, rz=0.04, about=(0, 0.72, 0))
+    A.add(cap, mat("CAPSTONE", 0x8f8a80, 0.95))
+    out.append(A.build())
+    A = Asset("P_dolmen_go")  # 바둑판식
+    for k, (x, z) in enumerate(((-0.3, -0.2), (0.32, -0.18), (-0.28, 0.22), (0.3, 0.2))):
+        A.add(slab(0.16, 0.12, 0.16, x, 0.06, z, seed=k * 1.7), STONE())
+    A.add(slab(1.0, 0.3, 0.8, 0, 0.27, 0, seed=12.3, amt=0.28), mat("CAPSTONE", 0x8f8a80, 0.95))
+    out.append(A.build())
+    A = Asset("P_fire")
+    for k in range(9):
+        a = k / 9 * math.pi * 2
+        A.add(slab(0.09, 0.07, 0.09, math.cos(a) * 0.2, 0.035, math.sin(a) * 0.2, seed=k), STONE())
+    for k in range(3):
+        lg = cyl(0.03, 0.03, 0.34, 0, -0.17, 0, seg=8)
+        transform(lg, rx=math.pi / 2 - 0.2, ry=k * math.pi / 3)
+        bmesh.ops.translate(lg, vec=G(0, 0.06, 0), verts=lg.verts)
+        A.add(lg, DARKWOOD(), smooth=True)
+    root = A.build()
+    Fl = Asset("fire_flame_mesh")
+    Fl.add(cyl(0.0, 0.11, 0.32, 0, 0, 0, seg=12), mat("FLAME", 0xffa020, 0.5, emit=0xff7a00), smooth=True)
+    Fl.add(cyl(0.0, 0.06, 0.2, 0.0, 0.02, 0.03, seg=10), mat("FLAME_IN", 0xfff06a, 0.5, emit=0xffd000), smooth=True)
+    attach(joint(root, "fire_flame", (0, 0.06, 0)), Fl)
+    out.append(root)
+    return out
+
+# ---------------- 습지 소품
+def build_wetland_props():
+    out = []
+    A = Asset("P_reeds")
+    for k in range(26):
+        a = random.random() * math.pi * 2; d = random.random() * 0.35
+        px, pz = math.cos(a) * d, math.sin(a) * d
+        h = 0.45 + random.random() * 0.45
+        bl = cyl(0.0, 0.012, h, px, 0, pz, seg=4, caps=False)
+        transform(bl, rx=random.uniform(-0.2, 0.2), rz=random.uniform(-0.2, 0.2), about=(px, 0, pz))
+        A.add(bl, REED())
+        if k % 2 == 0:
+            A.add(ell(0.02, px, h * 0.95, pz, sy=3.0, sub=1), mat("REED_TOP", 0x8a6a3a, 0.8), smooth=True)
+    out.append(A.build())
+    A = Asset("P_heron")
+    A.add(ell(0.1, 0, 0.42, 0, sx=0.8, sy=0.85, sz=1.5), WHITE(), smooth=True)
+    A.add(loft([(0, 0.46, 0.1), (0, 0.6, 0.12), (0, 0.72, 0.08), (0, 0.78, 0.12)], [0.035, 0.03, 0.03, 0.04], seg=10), WHITE(), smooth=True)
+    bk = cyl(0.0, 0.02, 0.14, 0, 0, 0, seg=8); transform(bk, rx=math.pi / 2)
+    bmesh.ops.translate(bk, vec=G(0, 0.78, 0.2), verts=bk.verts); A.add(bk, mat("BEAK", 0xf0a020, 0.5), smooth=True)
+    eyes(A, 0.03, 0.8, 0.14, r=0.012)
+    A.add(ell(0.06, 0, 0.44, -0.15, sx=0.6, sy=0.4, sz=1.2), WHITE(), smooth=True)
+    for s in (-1, 1):
+        A.add(cyl(0.008, 0.008, 0.34, s * 0.03, 0.0, 0, seg=5), DARK())
+    out.append(A.build())
+    return out
+
 # ---------------------------------------------------------------- AO 굽기와 내보내기
 def bake_ao(objs):
     scn = bpy.context.scene
@@ -699,7 +1074,7 @@ def bake_ao(objs):
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=3); bm.to_mesh(ground.data); bm.free()
     scn.collection.objects.link(ground)
     for o in objs:
-        meshes = [o] + [c for c in o.children if c.type == 'MESH']
+        meshes = [o] + [c for c in o.children_recursive if c.type == 'MESH']
         for m in meshes:
             ca = m.data.color_attributes.new("Color", 'BYTE_COLOR', 'CORNER')
             m.data.color_attributes.active_color = ca
@@ -730,6 +1105,8 @@ def main():
     objs = [build_house(), build_office(), build_hotel(), build_tower(),
             build_eupseong(), build_dolmen(), build_seonunsa(), build_ungok(), build_sangha()]
     objs += build_trees()
+    objs += [build_fox(), build_dolphin(), build_chick(), build_frog(), build_caveman(), build_mermaid()]
+    objs += build_shells() + build_park_props() + build_wetland_props()
     # 서로 겹쳐 그늘이 지지 않도록 굽는 동안 멀리 떨어뜨려 둠
     for i, o in enumerate(objs):
         o.location.x = i * 6

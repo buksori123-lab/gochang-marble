@@ -1231,6 +1231,9 @@
           const dist = Math.hypot(gp.getX(i), gp.getY(i));
           const c = nearC.clone().lerp(farC, THREE.MathUtils.smoothstep(dist, 10, 48));
           gc.push(c.r, c.g, c.b);
+          // 바다 밑으로는 땅을 낮춰 물결과 겹치지 않게
+          // 월드 (x, z) = (X, -Y), 바다 쪽 거리 d = -(x+z)/√2
+          if (-Math.SQRT1_2 * (gp.getX(i) - gp.getY(i)) > WORLD.coastAt + 3) gp.setZ(i, -1.6);
         }
         grassGeo.setAttribute("color", new THREE.Float32BufferAttribute(gc, 3));
       }
@@ -1618,6 +1621,24 @@
     }
 
     // ---------- 플레이어 말 (귀여운 캐릭터 + 아바타 배지) ----------
+    const TOKEN_MODELS = { "🦊": "K_fox", "🐬": "K_dolphin", "🐥": "K_chick", "🐸": "K_frog" };
+    function tokenModel(colorHex, avatar) {
+      const name = TOKEN_MODELS[avatar];
+      if (!name || !MODELS[name]) return null;
+      const m = cloneModel(name, colorHex);
+      m.position.y = 0.07;
+      return m;
+    }
+    function swapTokenModels() {
+      playerTokens.forEach(tok => {
+        const m = tokenModel(tok.userData.color, tok.userData.avatar);
+        if (!m) return;
+        if (tok.userData.body) tok.remove(tok.userData.body);
+        tok.add(m);
+        tok.userData.body = m;
+      });
+    }
+
     function createPlayerToken(colorHex, avatar) {
       const g = new THREE.Group();
       const col = new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.35, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12 });
@@ -1630,18 +1651,26 @@
         M(0xffffff, { e: colorHex, ei: 0.55, r: 0.2 })
       );
       ring.position.y = 0.035; ring.receiveShadow = true; g.add(ring);
+      g.userData.color = colorHex; g.userData.avatar = avatar;
 
-      addSph(g, 0.29, col, 0, 0.38, 0, 1, 1.05, 0.95);         // 몸통
-      addSph(g, 0.17, white, 0, 0.36, 0.17, 1, 1.1, 0.6);       // 배
-      addSph(g, 0.25, col, 0, 0.84, 0, 1, 0.95, 0.95);          // 머리
-      [-1, 1].forEach(s => {
-        addSph(g, 0.065, white, s * 0.09, 0.88, 0.2);
-        addSph(g, 0.036, black, s * 0.09, 0.88, 0.255);
-        addSph(g, 0.04, pink, s * 0.16, 0.79, 0.19, 1, 0.6, 0.5);
-        addSph(g, 0.07, col, s * 0.28, 0.42, 0.02, 0.8, 1.2, 0.8); // 팔
-      });
-      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 14, Math.PI), black);
-      smile.rotation.z = Math.PI; smile.position.set(0, 0.8, 0.235); g.add(smile);
+      // Blender 캐릭터가 있으면 그걸 쓰고, 없으면 코드로 만든 기본 몸을 써요
+      let body = modelsReady && tokenModel(colorHex, avatar);
+      if (!body) {
+        body = new THREE.Group();
+        addSph(body, 0.29, col, 0, 0.38, 0, 1, 1.05, 0.95);         // 몸통
+        addSph(body, 0.17, white, 0, 0.36, 0.17, 1, 1.1, 0.6);       // 배
+        addSph(body, 0.25, col, 0, 0.84, 0, 1, 0.95, 0.95);          // 머리
+        [-1, 1].forEach(s => {
+          addSph(body, 0.065, white, s * 0.09, 0.88, 0.2);
+          addSph(body, 0.036, black, s * 0.09, 0.88, 0.255);
+          addSph(body, 0.04, pink, s * 0.16, 0.79, 0.19, 1, 0.6, 0.5);
+          addSph(body, 0.07, col, s * 0.28, 0.42, 0.02, 0.8, 1.2, 0.8); // 팔
+        });
+        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 14, Math.PI), black);
+        smile.rotation.z = Math.PI; smile.position.set(0, 0.8, 0.235); body.add(smile);
+      }
+      g.add(body);
+      g.userData.body = body;
 
       // 아바타 배지 (이모지)
       const c = document.createElement("canvas");
@@ -1712,6 +1741,8 @@
           updateTileBuilding(+k, g.userData.stage, g.userData.color);
         });
         swapSceneryTrees();
+        swapTokenModels();
+        placeWorldProps();
       }, undefined, err => console.warn("3D 모델을 불러오지 못해 기본 모델을 써요", err));
     }
     // 건물마다 재질을 따로 복사해요 (주인 색, 공사 연출의 자르기 면이 건물마다 다르기 때문)
@@ -2242,6 +2273,272 @@
     }
 
     // ---------- 배경: 하늘, 나무, 구름, 언덕 ----------
+
+    // ======================= 보드 바깥 풍경: 바다·해변·습지·청보리밭·고인돌 공원 =======================
+    // 카메라는 (+x, +z) 쪽에서 봐요. 화면 위쪽 = (-x, -z) 방향, 왼쪽 = (-x, +z), 오른쪽 = (+x, -z).
+    const AWAY = new THREE.Vector2(-Math.SQRT1_2, -Math.SQRT1_2);
+    const WORLD = {
+      coastAt: 17,                  // 보드 가운데에서 화면 위쪽으로 이만큼 가면 모래사장
+      seaAt: 21,                    // 여기부터 바다
+      wetland: new THREE.Vector2(-16, 5),
+      park: new THREE.Vector2(6, -16),
+      fields: [[-5, 16, 9, 6, 0.6], [16, -5, 6, 9, 0.6], [-17, 17, 7, 5, 0.9], [17, 16, 8, 6, 0.8], [14, 22, 7, 5, 0.2]]
+    };
+    const awayDist = (x, z) => x * AWAY.x + z * AWAY.y;
+    function inWorldZone(x, z) {
+      if (awayDist(x, z) > WORLD.coastAt - 2) return true;
+      if (Math.hypot(x - WORLD.wetland.x, z - WORLD.wetland.y) < 8) return true;
+      if (Math.hypot(x - WORLD.park.x, z - WORLD.park.y) < 8) return true;
+      return WORLD.fields.some(([fx, fz, w, d]) => Math.abs(x - fx) < w / 2 + 1 && Math.abs(z - fz) < d / 2 + 1);
+    }
+    let seaMesh = null, seaBase = null;
+    const worldAnims = { cavemen: [], mermaid: null, fires: [], herons: [] };
+
+    function sandTexture() {
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const x = c.getContext("2d");
+      x.fillStyle = "#d8bd86"; x.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 3000; i++) {
+        x.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.25)" : "rgba(170,130,80,0.18)";
+        x.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(30, 3); t.anisotropy = maxAniso;
+      return t;
+    }
+    // 청보리밭: 초록 줄무늬 이랑
+    function barleyTexture() {
+      const c = document.createElement("canvas"); c.width = 64; c.height = 256;
+      const x = c.getContext("2d");
+      x.fillStyle = "#5c9e3a"; x.fillRect(0, 0, 64, 256);
+      for (let r = 0; r < 8; r++) {
+        const g = x.createLinearGradient(0, r * 32, 0, r * 32 + 32);
+        g.addColorStop(0, "#8cc85a"); g.addColorStop(0.55, "#6fb047"); g.addColorStop(1, "#3f7d2c");
+        x.fillStyle = g; x.fillRect(0, r * 32 + 2, 64, 28);
+      }
+      for (let i = 0; i < 700; i++) {
+        x.strokeStyle = Math.random() > 0.5 ? "rgba(200,235,140,0.35)" : "rgba(40,90,30,0.25)";
+        const px = Math.random() * 64, py = Math.random() * 256;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(px + (Math.random() - 0.5) * 2, py - 5); x.stroke();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
+      return t;
+    }
+    function wobblyDisc(r, seg, amt, seed) {
+      const shape = new THREE.Shape();
+      for (let i = 0; i <= seg; i++) {
+        const a = i / seg * Math.PI * 2;
+        const rr = r * (1 + Math.sin(a * 3 + seed) * amt + Math.sin(a * 5 + seed * 2) * amt * 0.5);
+        const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+        i ? shape.lineTo(px, py) : shape.moveTo(px, py);
+      }
+      const g = new THREE.ShapeGeometry(shape, 4);
+      g.rotateX(-Math.PI / 2);
+      return g;
+    }
+
+    function buildWorld() {
+      // 해변과 바다는 화면 위쪽(-x,-z) 방향으로 45도 돌린 틀에서 만들어요. 틀의 -z = 화면 위쪽.
+      const coast = new THREE.Group();
+      coast.rotation.y = Math.PI / 4;
+      scene.add(coast);
+      // 모래사장: 육지 쪽은 잔디보다 살짝 높고, 바다 쪽으로 갈수록 물속으로 내려가요
+      const sandGeo = new THREE.PlaneGeometry(260, 12, 160, 12);
+      sandGeo.rotateX(-Math.PI / 2);
+      const sp = sandGeo.attributes.position;
+      for (let i = 0; i < sp.count; i++) {
+        const lx = sp.getX(i), lz = sp.getZ(i);              // lz: -6(바다 쪽) ~ +6(육지 쪽)
+        const wig = Math.sin(lx * 0.23) * 1.2 + Math.sin(lx * 0.07 + 1) * 1.6;
+        const t = THREE.MathUtils.clamp((lz + wig * 0.5 + 6) / 12, 0, 1);   // 0=바다 쪽
+        sp.setY(i, -0.98 + t * 0.11 + Math.sin(lx * 0.9) * 0.008);
+      }
+      sandGeo.computeVertexNormals();
+      const sand = new THREE.Mesh(sandGeo, new THREE.MeshStandardMaterial({ map: sandTexture(), roughness: 1, envMapIntensity: 0.25 }));
+      sand.position.z = -(WORLD.coastAt + 3);
+      sand.receiveShadow = true;
+      coast.add(sand);
+      // 바다: 정점이 출렁이는 큰 판
+      const seaGeo = new THREE.PlaneGeometry(260, 120, 90, 36);
+      seaGeo.rotateX(-Math.PI / 2);
+      seaMesh = new THREE.Mesh(seaGeo, new THREE.MeshStandardMaterial({
+        color: 0x1a6fae, roughness: 0.22, metalness: 0.05, envMapIntensity: 0.55, transparent: true, opacity: 0.94
+      }));
+      seaMesh.position.set(0, -0.9, -(WORLD.coastAt - 1) - 60);
+      seaBase = Float32Array.from(seaGeo.attributes.position.array);
+      coast.add(seaMesh);
+      // 파도 거품 띠
+      const foam = new THREE.Mesh(new THREE.PlaneGeometry(260, 0.5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
+      foam.rotation.x = -Math.PI / 2;
+      foam.position.set(0, -0.855, -(WORLD.coastAt + 3.6));
+      foam.userData.foam = true;
+      coast.add(foam);
+      worldAnims.foam = foam;
+
+      // 습지: 구불구불한 웅덩이 몇 개
+      const wetMat = new THREE.MeshStandardMaterial({ color: 0x4aa3a8, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.2, transparent: true, opacity: 0.88 });
+      const mudMat = new THREE.MeshStandardMaterial({ color: 0x7a8f4a, roughness: 1 });
+      [[0, 0, 3.2, 1], [3.4, 2.2, 1.8, 2.4], [-2.6, 3.0, 1.6, 4.1], [2.2, -3.2, 1.5, 5.3]].forEach(([dx, dz, r, sd]) => {
+        const rim = new THREE.Mesh(wobblyDisc(r + 0.5, 40, 0.12, sd), mudMat);
+        rim.position.set(WORLD.wetland.x + dx, -0.893, WORLD.wetland.y + dz); rim.receiveShadow = true; scene.add(rim);
+        const w = new THREE.Mesh(wobblyDisc(r, 40, 0.12, sd), wetMat);
+        w.position.set(WORLD.wetland.x + dx, -0.885, WORLD.wetland.y + dz); scene.add(w);
+      });
+      const padMat = new THREE.MeshStandardMaterial({ color: 0x5cbf4f, roughness: 0.45 });
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * 6.28, d = Math.random() * 2.6, r = 0.18 + Math.random() * 0.2;
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.02, 14, 1, false, 0, Math.PI * 1.8), padMat);
+        pad.position.set(WORLD.wetland.x + Math.cos(a) * d, -0.875, WORLD.wetland.y + Math.sin(a) * d);
+        pad.rotation.y = Math.random() * 6; scene.add(pad);
+      }
+      // 습지 나무 데크
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x9a6a44, roughness: 0.7 });
+      for (let k = 0; k < 26; k++) {
+        const t = k / 25;
+        const px = WORLD.wetland.x - 5 + t * 9, pz = WORLD.wetland.y + 4.2 - t * 6.5;
+        const plank = new THREE.Mesh(roundedBoxGeometry(1.1, 0.06, 0.28, 0.02, 1), deckMat);
+        plank.position.set(px, -0.62, pz); plank.rotation.y = Math.atan2(6.5, 9) + Math.PI / 2;
+        plank.castShadow = true; plank.receiveShadow = true; scene.add(plank);
+        if (k % 4 === 0) [-0.5, 0.5].forEach(s => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), deckMat);
+          post.position.set(px + Math.cos(plank.rotation.y) * s, -0.55, pz - Math.sin(plank.rotation.y) * s);
+          scene.add(post);
+        });
+      }
+
+      // 청보리밭
+      const tex = barleyTexture();
+      WORLD.fields.forEach(([fx, fz, w, d, rot]) => {
+        const t = tex.clone(); t.needsUpdate = true; t.repeat.set(w / 2, d / 1.2);
+        const f = new THREE.Mesh(roundedBoxGeometry(w, 0.12, d, 0.05, 1),
+          new THREE.MeshStandardMaterial({ map: t, color: 0xd6e4c4, roughness: 0.95, envMapIntensity: 0.3 }));
+        f.position.set(fx, -0.86, fz); f.rotation.y = rot; f.receiveShadow = true;
+        scene.add(f);
+        const edge = new THREE.Mesh(roundedBoxGeometry(w + 0.4, 0.06, d + 0.4, 0.03, 1), new THREE.MeshStandardMaterial({ color: 0x8a6a46, roughness: 1 }));
+        edge.position.set(fx, -0.89, fz); edge.rotation.y = rot; scene.add(edge);
+      });
+
+      // 고인돌 공원 잔디 광장
+      const plaza = new THREE.Mesh(wobblyDisc(6.5, 48, 0.06, 2), new THREE.MeshStandardMaterial({ color: 0xa7cf7a, roughness: 1 }));
+      plaza.position.set(WORLD.park.x, -0.895, WORLD.park.y); plaza.receiveShadow = true; scene.add(plaza);
+    }
+
+    // Blender 소품을 풍경에 놓아요 (모델을 불러온 뒤)
+    function placeProp(name, x, z, s = 1, ry = 0, y = -0.9) {
+      const m = cloneModel(name, 0, false);
+      if (!m) return null;
+      m.position.set(x, y, z); m.scale.setScalar(s); m.rotation.y = ry;
+      m.traverse(o => { if (o.isMesh) { o.castShadow = Math.hypot(x, z) < 22; o.receiveShadow = true; } });
+      scene.add(m);
+      return m;
+    }
+    // 화면 위쪽(바다) 방향 거리 d, 좌우 위치 l로 좌표 계산
+    function worldPoint(d, l) {
+      // d: 화면 위쪽으로, l: 화면 오른쪽으로
+      return [-Math.SQRT1_2 * d + Math.SQRT1_2 * l, -Math.SQRT1_2 * d - Math.SQRT1_2 * l];
+    }
+    let worldPlaced = false;
+    function placeWorldProps() {
+      if (worldPlaced) return;
+      worldPlaced = true;
+      // 해변: 조개와 불가사리
+      const beachProps = ["P_scallop", "P_conch", "P_starfish"];
+      for (let i = 0; i < 26; i++) {
+        const [x, z] = worldPoint(WORLD.coastAt + 0.8 + Math.random() * 2.2, (Math.random() - 0.5) * 44);
+        placeProp(beachProps[i % 3], x, z, 2.6 + Math.random() * 1.2, Math.random() * 6, -0.86);
+      }
+      // 바위 위 인어 (물가)
+      {
+        const [x, z] = worldPoint(WORLD.seaAt + 0.6, -4);
+        const m = placeProp("P_mermaid", x, z, 2.0, -Math.PI / 4 + 0.5, -1.05);
+        if (m) worldAnims.mermaid = { arm: m.getObjectByName("mm_armR"), fin: m.getObjectByName("mm_fin") };
+      }
+      // 바다에 떠 있는 바위 몇 개
+      // 습지: 갈대 덤불과 백로
+      for (let i = 0; i < 18; i++) {
+        const a = Math.random() * 6.28, d = 3 + Math.random() * 3.5;
+        placeProp("P_reeds", WORLD.wetland.x + Math.cos(a) * d, WORLD.wetland.y + Math.sin(a) * d, 1.4 + Math.random() * 0.8, Math.random() * 6);
+      }
+      [[0.8, -0.4, 0.6], [-1.6, 1.2, 2.4], [3.6, 2.6, 1.2]].forEach(([dx, dz, ry]) => {
+        const h = placeProp("P_heron", WORLD.wetland.x + dx, WORLD.wetland.y + dz, 1.8, ry, -0.88);
+        if (h) worldAnims.herons.push({ m: h, t: Math.random() * 10 });
+      });
+      // 고인돌 공원
+      const P = WORLD.park;
+      [["P_dolmen_table", -3.2, -1.5, 2.4, 0.3], ["P_dolmen_go", 2.6, -3.0, 2.2, 1.1], ["P_dolmen_table", 3.4, 1.8, 2.0, -0.6], ["P_dolmen_go", -2.4, 3.0, 1.8, 2.2], ["P_dolmen_table", 0.2, -5.0, 1.7, 0.9]]
+        .forEach(([n, dx, dz, s, ry]) => placeProp(n, P.x + dx, P.y + dz, s, ry));
+      const fire = placeProp("P_fire", P.x, P.y, 2.0);
+      if (fire) worldAnims.fires.push(fire.getObjectByName("fire_flame"));
+      // 원시인 셋: 걷기, 몽둥이 휘두르기, 춤추기
+      const mk = (mode, x, z, extra = {}) => {
+        const m = placeProp("C_caveman", x, z, 1.9);
+        if (!m) return;
+        const parts = {};
+        ["cm_head", "cm_armL", "cm_armR", "cm_legL", "cm_legR"].forEach(n => parts[n] = m.getObjectByName(n));
+        worldAnims.cavemen.push(Object.assign({ m, mode, parts, t: Math.random() * 10 }, extra));
+      };
+      mk("walk", P.x + 3, P.y, { cx: P.x, cz: P.y, r: 3.0, speed: 0.35 });
+      mk("hammer", P.x - 3.2 + 1.4, P.y - 1.5 + 1.2);
+      mk("dance", P.x + 1.2, P.y + 1.4);
+      if (worldAnims.cavemen[1]) worldAnims.cavemen[1].m.rotation.y = Math.atan2(-1.4, -1.2);
+    }
+
+    function animateWorld(dt, t) {
+      if (seaMesh) {
+        const pa = seaMesh.geometry.attributes.position, b = seaBase;
+        for (let i = 0; i < pa.count; i++) {
+          const x = b[i * 3], z = b[i * 3 + 2];
+          pa.array[i * 3 + 1] = Math.sin(x * 0.35 + t * 1.6) * 0.06 + Math.sin(z * 0.5 - t * 1.2) * 0.05 + Math.sin((x + z) * 0.9 + t * 2.4) * 0.02;
+        }
+        pa.needsUpdate = true;
+        if ((seaMesh.userData.n = (seaMesh.userData.n || 0) + 1) % 3 === 0) seaMesh.geometry.computeVertexNormals();
+      }
+      if (worldAnims.foam) {
+        worldAnims.foam.position.z = -(WORLD.coastAt + 3.6) + Math.sin(t * 1.2) * 0.25;
+        worldAnims.foam.material.opacity = 0.35 + Math.sin(t * 1.2 + 1) * 0.2;
+      }
+      worldAnims.fires.forEach(f => {
+        if (!f) return;
+        f.scale.set(1 + Math.sin(t * 13) * 0.08, 1 + Math.sin(t * 9.3) * 0.18 + Math.sin(t * 17) * 0.06, 1 + Math.cos(t * 11) * 0.08);
+        f.rotation.y = t * 1.5;
+      });
+      const mm = worldAnims.mermaid;
+      if (mm) {
+        if (mm.arm) mm.arm.rotation.z = -0.4 + Math.sin(t * 3.2) * 0.45;
+        if (mm.fin) mm.fin.rotation.x = Math.sin(t * 2.2) * 0.35;
+      }
+      worldAnims.herons.forEach(h => { h.t += dt; h.m.rotation.x = Math.max(0, Math.sin(h.t * 0.7)) * 0.35; });
+      worldAnims.cavemen.forEach(c => {
+        c.t += dt;
+        const p = c.parts, k = c.t;
+        if (c.mode === "walk") {
+          const a = k * c.speed;
+          c.m.position.x = c.cx + Math.cos(a) * c.r;
+          c.m.position.z = c.cz + Math.sin(a) * c.r;
+          c.m.rotation.y = -a;                        // 원을 따라 걸어요
+          const sw = Math.sin(k * 7) * 0.6;
+          if (p.cm_legL) p.cm_legL.rotation.x = sw;
+          if (p.cm_legR) p.cm_legR.rotation.x = -sw;
+          if (p.cm_armL) p.cm_armL.rotation.x = -sw * 0.8;
+          if (p.cm_armR) p.cm_armR.rotation.x = sw * 0.8;
+          c.m.position.y = -0.9 + Math.abs(Math.sin(k * 7)) * 0.06;
+        } else if (c.mode === "hammer") {
+          const hit = Math.pow(Math.max(0, Math.sin(k * 3.4)), 3);
+          if (p.cm_armR) p.cm_armR.rotation.x = -2.6 + hit * 2.4;
+          if (p.cm_armL) p.cm_armL.rotation.x = -0.4;
+          if (p.cm_head) p.cm_head.rotation.x = 0.15 + hit * 0.15;
+        } else {
+          if (p.cm_armL) p.cm_armL.rotation.z = -2.4 + Math.sin(k * 5) * 0.5;
+          if (p.cm_armR) p.cm_armR.rotation.z = 2.4 + Math.sin(k * 5 + 1) * 0.5;
+          if (p.cm_legL) p.cm_legL.rotation.x = Math.max(0, Math.sin(k * 5)) * 0.7;
+          if (p.cm_legR) p.cm_legR.rotation.x = Math.max(0, -Math.sin(k * 5)) * 0.7;
+          if (p.cm_head) p.cm_head.rotation.z = Math.sin(k * 5) * 0.2;
+          c.m.position.y = -0.9 + Math.abs(Math.sin(k * 5)) * 0.12;
+          c.m.rotation.y = k * 1.2;
+        }
+      });
+    }
+
     const clouds = [];
     const sceneryTrees = [];
     function swapSceneryTrees() {
@@ -2273,6 +2570,7 @@
         if (Math.abs(tx) < EDGE_OFFSET + 2.6 && Math.abs(tz) < EDGE_OFFSET + 2.6) continue;
         if (avoid.some(([ax, az, r]) => Math.hypot(tx - ax, tz - az) < r)) continue;
         if (tx > 6 && tz > 6 && Math.abs(tx - tz) < 12) continue; // 카메라 앞은 비워 둠
+        if (inWorldZone(tx, tz)) continue;
         const s = 0.7 + Math.random() * 0.8;
         const t = new THREE.Group();
         t.userData.near = Math.hypot(tx, tz) < 22;
@@ -2297,7 +2595,7 @@
       }
 
       const hillM = new THREE.MeshStandardMaterial({ color: 0x86bd5c, roughness: 0.95, flatShading: true });
-      [[-38, -30, 14], [-20, -44, 12], [10, -46, 16], [-46, 4, 13], [34, -36, 11]].forEach(([hx, hz, r]) => {
+      [[-34, 22, 13], [-48, 34, 14], [22, -36, 12], [38, -50, 15], [-58, 6, 12]].forEach(([hx, hz, r]) => {
         const h = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), hillM);
         h.position.set(hx, -0.9 - r * 0.72, hz);
         scene.add(h);
@@ -2337,6 +2635,7 @@
       scene.add(turnMarker);
 
       buildAcademy();
+      buildWorld();
     }
     let turnMarker = null;
 
@@ -2562,6 +2861,16 @@
           bubble.style.top = ((1 - v.y) / 2 * window.innerHeight) + "px";
         }
       }
+
+      animateWorld(dt, elapsed);
+      // 말 캐릭터가 제자리에서 살짝 숨쉬듯 흔들림
+      playerTokens.forEach((tok, i) => {
+        const body = tok && tok.userData.body;
+        if (!body) return;
+        const ph = elapsed * 2.2 + i * 1.7;
+        body.scale.y = 1 + Math.sin(ph) * 0.025;
+        body.rotation.y = Math.sin(ph * 0.5) * 0.12;
+      });
 
       renderer.render(scene, camera);
     }
