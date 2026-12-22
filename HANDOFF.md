@@ -263,6 +263,12 @@ python -m http.server 8765
 
 14. 땅 팔기 (`showSellModal`, `getSellPrice`): 통행료가 모자라고 현금 + 땅값 합이 통행료 이상이면 팔 땅을 고름. 판매와 납부는 한 번에 처리. 모자라면 예전처럼 파산. 자리 비운 친구는 자동 고르기(`#sell-auto`, `#sell-ok`)
 
+15. 학생끼리 하기와 초대
+   - `selfStart`: 선생님 없는 반. `meta.self: true`, `owner`. 마지막 학생이 나가면 `quitClass`가 반을 지움 (창만 닫으면 남음)
+   - 초대: `classes/{코드}/invites/{받는 학생}/{초대코드}` = `{from, lat(방의 at), at, no}`. `sendInvite`, `renderInvites`, `renderFriends`
+   - 방 이름: `lobby`와 `rooms/{game}/s{코드}`의 `name` (`cleanRoom`, 10글자)
+   - `lobReady`: 반 정보가 오기 전에 누르면 기다림
+
 ## 남은 일과 아이디어
 
 - [ ] 실제 휴대폰과 태블릿 여러 대로 교실에서 시험하기 (아직 컴퓨터 탭으로만 시험함)
