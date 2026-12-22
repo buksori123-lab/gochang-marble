@@ -558,6 +558,20 @@
     <div id="action-modal-content" class="modal-panel rounded-3xl w-full max-w-md p-5 sm:p-6 text-white"></div>
   </div>
 
+  <!-- 온라인: 방에서 나가기 (진행 중인 창을 덮어쓰지 않게 따로 둬요) -->
+  <div id="leave-modal" class="fixed inset-0 z-50 modal-backdrop hidden items-center justify-center p-4">
+    <div class="modal-panel rounded-3xl w-full max-w-sm p-5 text-white text-center">
+      <div class="text-4xl mb-2">🚪</div>
+      <h3 class="font-jua text-2xl text-amber-300">방에서 나갈까요?</h3>
+      <p class="text-slate-300 text-sm mt-1 mb-4">나가면 이 게임은 기권이 되고, 다시 들어올 수 없어요.<br>남은 친구들은 계속할 수 있어요.</p>
+      <div class="space-y-2">
+        <button id="leave-cancel" class="btn-roll w-full py-2.5 rounded-xl font-jua text-xl text-white">계속하기</button>
+        <button id="leave-room" class="btn-glossy-dark w-full py-2.5 rounded-xl font-jua text-lg text-white">이 방에서 나가기 (다른 방 고르기)</button>
+        <button id="leave-class" class="btn-glossy-dark w-full py-2.5 rounded-xl font-jua text-lg text-white">우리 반에서도 나가기 (처음 화면)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Game Over Modal -->
   <div id="gameover-modal" class="fixed inset-0 z-50 modal-backdrop hidden items-center justify-center p-4">
     <div class="modal-panel rounded-3xl w-full max-w-md p-6 text-white text-center">
@@ -4492,7 +4506,7 @@
             <span class="text-2xl">${p.avatar}</span>
             <div>
               <div class="font-jua text-lg text-white">${p.name}</div>
-              <div class="text-xs text-slate-400">${p.bankrupt ? "파산" : `현금 ${p.cash}만`}</div>
+              <div class="text-xs text-slate-400">${p.left ? "나감" : p.bankrupt ? "파산" : `현금 ${p.cash}만`}</div>
             </div>
           </div>
           <div class="font-jua text-xl ${idx === 0 ? "text-amber-300" : "text-slate-200"}">
@@ -4516,6 +4530,7 @@
       e.currentTarget.textContent = sfx.enabled ? "🔊" : "🔇";
     });
     document.getElementById("btn-quit").addEventListener("click", () => {
+      if (online.on) { showLeave(true); return; }
       openModal(`
         <div class="text-center mb-5">
           <div class="text-4xl mb-2">🚪</div>
@@ -4560,7 +4575,7 @@
       on: false, role: null, net: null, me: null, code: null,
       game: 0, rid: null, myIdx: -1, acting: false, lastPushed: "",
       unsubs: [], logUnsub: null, teacherUnsubs: [],
-      members: [], proxy: false, taking: false
+      members: [], left: {}, leftUnsub: null, proxy: false, taking: false
     };
     const isActing = () => online.on && online.acting;
 
@@ -4881,6 +4896,61 @@
       return new Promise(r => setTimeout(() => { closeModal(); r(); }, 2600));
     }
 
+    // ---------- 게임 중에 방에서 나가기 ----------
+    function showLeave(on) {
+      const m = document.getElementById("leave-modal");
+      m.classList.toggle("hidden", !on);
+      m.classList.toggle("flex", on);
+    }
+    async function leaveGame(alsoClass) {
+      const net = online.net, me = online.me, room = P.room(online.game, online.rid);
+      document.querySelectorAll("#leave-modal button").forEach(b => { b.disabled = true; });
+      online.acting = false; online.proxy = false;      // 하던 차례는 여기서 멈춰요
+      const work = (async () => {
+        if (!gameState.over) {
+          await net.set(`${room}/left/${me}`, true);
+          const r = await net.get(room);
+          // 마지막 사람까지 나갔으면 끝난 방으로 표시해요
+          if (r && r.state && (r.members || []).every(id => r.left && r.left[id])) {
+            const st = JSON.parse(r.state); st.over = true;
+            await net.set(room + "/state", JSON.stringify(st));
+          }
+        }
+        await net.remove(P.assign(me));
+        if (alsoClass) await net.remove(`${P.students()}/${me}`);
+      })();
+      try { await Promise.race([work, new Promise(r => setTimeout(r, 5000))]); } catch (e) { console.error(e); }
+      if (alsoClass) {
+        clearSession();
+        location.href = location.pathname + (LOCAL_TEST ? "?local=1" : "");
+      } else location.reload();                          // 새로 열면 우리 반 대기 화면으로 가요
+    }
+    document.getElementById("leave-cancel").onclick = () => showLeave(false);
+    document.getElementById("leave-room").onclick = () => leaveGame(false);
+    document.getElementById("leave-class").onclick = () => leaveGame(true);
+    function onLeftChange(v) {
+      const now = v || {};
+      Object.keys(now).forEach(id => {
+        const p = gameState.players[online.members.indexOf(id)];
+        if (!online.left[id] && id !== online.me && p && !p.bankrupt && !gameState.over) showToast(`🚪 ${p.name} 친구가 방에서 나갔어요`, "#93c5fd");
+      });
+      online.left = now;
+    }
+    // 나간 친구의 차례: 기권으로 처리하고 땅을 돌려놔요
+    function forfeitTurn(p) {
+      p.cash = 0; p.bankrupt = true; p.left = true;
+      releasePlayerProperties(p.id);
+      if (playerTokens[p.id]) playerTokens[p.id].visible = false;
+      updateSeason();
+      showToast(`🚪 ${p.name} 친구가 나가서 땅이 빈 땅이 됐어요`, "#93c5fd");
+      updateHUD();
+      const alive = gameState.players.filter(x => !x.bankrupt);
+      setTimeout(() => {
+        if (alive.length <= 1) endGame(`친구가 나가서 ${alive[0] ? alive[0].name : "남은 친구"}님이 이겼어요!`);
+        else nextTurn(false);
+      }, 1200);
+    }
+
     // ---------- 자리 비움 확인과 대신 진행 ----------
     // 각 기기는 4초마다 "나 여기 있어요" 신호를 보내요.
     // 차례인 친구의 신호가 12초 넘게 끊기거나 90초 동안 아무 진행이 없으면,
@@ -4915,6 +4985,7 @@
       online.net.set(`${PA()}/${online.me}`, ++presence.beat).catch(() => {});
     }
     function isAlive(id) {
+      if (online.left[id]) return false;
       if (id === online.me) return !document.hidden;
       const t = presence.seen[id];
       return !!t && Date.now() - t < AWAY_MS;
@@ -4956,6 +5027,7 @@
         online.acting = true;
         online.proxy = gameState.currentIdx !== online.myIdx;
         presence.lastActivity = Date.now();
+        if (online.left[online.members[gameState.currentIdx]]) { forfeitTurn(cur); return; }
         if (online.proxy) showToast(`💤 ${cur.name} 친구가 자리를 비워서 대신 진행해요`, "#93c5fd");
         startTurn().catch(e => onlineCrash(e));
       } catch (e) {
@@ -5070,7 +5142,11 @@
       document.getElementById("gameover-modal").classList.remove("flex");
       document.getElementById("student-wait").classList.add("hidden");
       document.getElementById("hud-layer").classList.remove("hidden");
-      document.getElementById("btn-quit").classList.toggle("hidden", online.on);
+      const watching = online.on && online.role === "teacher";
+      document.getElementById("btn-quit").classList.toggle("hidden", watching);
+      document.getElementById("btn-quit").textContent = online.on ? "🚪 나가기" : "그만하기";
+      document.getElementById("btn-restart").textContent = watching ? "선생님 화면으로" : online.on ? "대기 화면으로" : "다시 하기";
+      showLeave(false);
       gameState.currentIdx = -1;
       applyState(snap, null);
       seasonState.ready = true;
@@ -5196,7 +5272,7 @@
               return `<div class="room-row flex items-center gap-2 rounded-lg px-2 py-1 ${now ? "bg-amber-300/20" : "bg-white/5"}">
                 <span class="font-jua w-12 shrink-0 ${rank === 1 ? "text-amber-300" : "text-slate-300"}">${["🥇", "🥈", "🥉"][rank - 1] || ""}${rank}등</span>
                 <span class="flex-1 min-w-0"><b>${p.avatar} ${cleanName(p.name)}</b>${now ? " 🎲" : ""}
-                  <span class="block text-xs text-slate-400">${p.bankrupt ? "파산" : `현금 ${p.cash}만 · 땅 ${count}곳`}</span></span>
+                  <span class="block text-xs text-slate-400">${p.left || (r.left && r.left[(r.members || [])[p.id]]) ? "🚪 나감" : p.bankrupt ? "파산" : `현금 ${p.cash}만 · 땅 ${count}곳`}</span></span>
                 <span class="font-jua text-lg shrink-0">${assets}만</span></div>`;
             }).join("")}</div>
             <div class="mt-2 text-xs text-slate-300 space-y-0.5">${feed.length
@@ -5210,7 +5286,7 @@
         }).join("");
         document.querySelectorAll(".watch-btn").forEach(b => b.onclick = () => watchRoom(b.dataset.rid).catch(e => console.error(e)));
         document.querySelectorAll(".skip-btn").forEach(b => b.onclick = () => teacherSkip(b.dataset.rid));
-        const waiting = studs.filter(([id]) => !Object.values(T.rooms).some(r => (r.members || []).includes(id)));
+        const waiting = studs.filter(([id]) => !busyStudent(id));
         document.getElementById("dash-waiting").textContent = waiting.length
           ? `기다리는 학생: ${waiting.map(([, s]) => cleanName(s.name)).join(", ")}${lobby ? "" : " → ‘새 판’을 누르면 함께 섞여요."}`
           : "";
@@ -5316,7 +5392,7 @@
     }
 
     function busyStudent(id) {
-      const inRoom = Object.values(T.rooms).some(r => (r.members || []).includes(id) && !roomOver(r));
+      const inRoom = Object.values(T.rooms).some(r => (r.members || []).includes(id) && !(r.left && r.left[id]) && !roomOver(r));
       const inLob = Object.entries(T.lobby).some(([inv, L]) => validLob(L) && !T.rooms["s" + inv] && L.members[id]);
       return inRoom || inLob;
     }
@@ -5556,7 +5632,10 @@
       online.members = room.members || [];
       online.myIdx = online.members.indexOf(online.me);
       online.acting = false; online.proxy = false; online.lastPushed = "";
+      online.left = room.left || {};
       beginGame(JSON.parse(room.state));
+      if (online.leftUnsub) online.leftUnsub();
+      online.leftUnsub = net.on(P.room(game, rid) + "/left", onLeftChange);
       online.logUnsub = net.onNewChild(P.log(game, rid), (k, ev) => {
         if (ev.by === online.me) return;
         enqueueEvent(ev);
@@ -5565,6 +5644,8 @@
     }
     function leaveRoom() {
       if (online.logUnsub) { online.logUnsub(); online.logUnsub = null; }
+      if (online.leftUnsub) { online.leftUnsub(); online.leftUnsub = null; }
+      showLeave(false);
       stopPresence();
       online.on = false; online.acting = false; online.proxy = false; online.rid = null;
       if (gameState.timerId) clearInterval(gameState.timerId);
