@@ -371,7 +371,7 @@
         </h1>
         <p class="text-slate-300 text-xs sm:text-sm mt-1">2~4명의 친구와 함께 고창 명소 24곳을 여행해요!</p>
         <ul class="text-left text-slate-300 text-xs sm:text-sm mt-3 space-y-0.5 bg-slate-800/60 rounded-xl px-3 py-2">
-          <li>🏁 출발을 지나면 월급 20만 원과 <b class="text-amber-300">황금열쇠</b> 1장!</li>
+          <li>🏁 출발을 지나면 월급 20만 원! 🔑 칸에 서면 <b class="text-amber-300">황금열쇠</b> 1장</li>
           <li>📮 빈 땅에서는 <b class="text-sky-300">고창 퀴즈</b>를 맞히면 건설비 20% 할인</li>
           <li>🏰 4단계 랜드마크를 지어 통행료를 많이 받아요</li>
         </ul>
@@ -587,44 +587,50 @@
 
   <script>
     // =========================================================================
-    // 1. EXACT 24 VERIFIED GOCHANG PLACES & BOARD DATA (28 TILES)
+    // 1. EXACT 24 VERIFIED GOCHANG PLACES & BOARD DATA (32 TILES: 명소 24 + 모서리 4 + 황금열쇠 4)
     // =========================================================================
     const GOCHANG_PLACES = {
       1:  { group: 1, shortName: "서점마을", name: "고창서점마을", location: "대산면", price: 5, icon: "📚", description: "작은 책방들이 모여 있는 책 읽는 마을" },
       2:  { group: 1, shortName: "광승서가", name: "광승서가", location: "해리면", price: 6, icon: "📖", description: "바닷가 마을에 있는 아늑한 작은 도서관" },
       3:  { group: 1, shortName: "동림저수지", name: "동림저수지", location: "성내면", price: 8, icon: "🦆", description: "겨울 철새 가창오리 떼를 볼 수 있는 생태 탐방지" },
-      4:  { group: 1, shortName: "책마을해리", name: "책마을해리", location: "해리면", price: 10, icon: "🏫", description: "폐교(옛 나성초)를 꾸민 책·출판 체험 공간" },
-      5:  { group: 1, shortName: "무장기포지", name: "무장기포지", location: "공음면", price: 12, icon: "🚩", description: "동학농민혁명이 시작된 역사적 유적지" },
-      6:  { group: 1, shortName: "치유의숲", name: "국립고창치유의숲", location: "고창읍", price: 14, icon: "🌲", description: "편백숲 향기를 맡으며 걷는 산림욕장" },
+      5:  { group: 1, shortName: "책마을해리", name: "책마을해리", location: "해리면", price: 10, icon: "🏫", description: "폐교(옛 나성초)를 꾸민 책·출판 체험 공간" },
+      6:  { group: 1, shortName: "무장기포지", name: "무장기포지", location: "공음면", price: 12, icon: "🚩", description: "동학농민혁명이 시작된 역사적 유적지" },
+      7:  { group: 1, shortName: "치유의숲", name: "국립고창치유의숲", location: "고창읍", price: 14, icon: "🌲", description: "편백숲 향기를 맡으며 걷는 산림욕장" },
 
-      8:  { group: 2, shortName: "하전갯벌", name: "하전갯벌", location: "심원면", price: 16, icon: "🐚", description: "아름다운 어촌 100선, 바지락·갯벌 체험마을" },
-      9:  { group: 2, shortName: "만돌갯벌", name: "만돌갯벌", location: "심원면", price: 18, icon: "🦀", description: "넓은 갯벌에서 조개와 게를 만나는 체험 마을" },
-      10: { group: 2, shortName: "갯벌센터", name: "람사르고창갯벌센터", location: "심원면", price: 20, icon: "🏛️", description: "세계자연유산 고창갯벌을 지키는 체험·홍보 거점" },
-      11: { group: 2, shortName: "동호해변", name: "동호해수욕장", location: "해리면", price: 22, icon: "🏖️", description: "고창 9경, 경사가 완만하고 모래가 고운 바다" },
-      12: { group: 2, shortName: "구시포해변", name: "구시포해수욕장", location: "상하면", price: 24, icon: "🌅", description: "가막도 전망과 노을이 아름다운 금모래 해변" },
-      13: { group: 2, shortName: "문수사", name: "문수사", location: "고수면", price: 26, icon: "🍁", description: "고창 9경, 천연기념물 단풍나무 숲길이 유명한 절" },
+      9:  { group: 2, shortName: "하전갯벌", name: "하전갯벌", location: "심원면", price: 16, icon: "🐚", description: "아름다운 어촌 100선, 바지락·갯벌 체험마을" },
+      10:  { group: 2, shortName: "만돌갯벌", name: "만돌갯벌", location: "심원면", price: 18, icon: "🦀", description: "넓은 갯벌에서 조개와 게를 만나는 체험 마을" },
+      11: { group: 2, shortName: "갯벌센터", name: "람사르고창갯벌센터", location: "심원면", price: 20, icon: "🏛️", description: "세계자연유산 고창갯벌을 지키는 체험·홍보 거점" },
+      13: { group: 2, shortName: "동호해변", name: "동호해수욕장", location: "해리면", price: 22, icon: "🏖️", description: "고창 9경, 경사가 완만하고 모래가 고운 바다" },
+      14: { group: 2, shortName: "구시포해변", name: "구시포해수욕장", location: "상하면", price: 24, icon: "🌅", description: "가막도 전망과 노을이 아름다운 금모래 해변" },
+      15: { group: 2, shortName: "문수사", name: "문수사", location: "고수면", price: 26, icon: "🍁", description: "고창 9경, 천연기념물 단풍나무 숲길이 유명한 절" },
 
-      15: { group: 3, shortName: "신재효고택", name: "동리 신재효 고택", location: "고창읍", price: 28, icon: "🏡", description: "판소리 여섯 마당을 정리한 신재효 선생의 옛집" },
-      16: { group: 3, shortName: "판소리\n박물관", name: "판소리박물관", location: "고창읍", price: 30, icon: "🥁", description: "고창 9경, 판소리의 역사와 소리를 체험하는 박물관" },
-      17: { group: 3, shortName: "동학\n기념관", name: "고창동학농민혁명기념관", location: "공음면", price: 32, icon: "📜", description: "동학농민혁명 유물과 무장포고문을 배우는 기념관" },
-      18: { group: 3, shortName: "무장읍성", name: "무장현 관아와 읍성", location: "무장면", price: 34, icon: "🏯", description: "조선시대 관아 건물과 성곽이 남아 있는 사적" },
-      19: { group: 3, shortName: "황윤석\n도서관", name: "고창황윤석도서관", location: "고창읍", price: 36, icon: "📚", description: "조선 실학자 황윤석 선생을 기리는 친환경 도서관" },
-      20: { group: 3, shortName: "석정온천", name: "석정온천", location: "고창읍", price: 38, icon: "♨️", description: "고창 9경, 게르마늄 성분이 풍부한 치유 온천" },
+      17: { group: 3, shortName: "신재효고택", name: "동리 신재효 고택", location: "고창읍", price: 28, icon: "🏡", description: "판소리 여섯 마당을 정리한 신재효 선생의 옛집" },
+      18: { group: 3, shortName: "판소리\n박물관", name: "판소리박물관", location: "고창읍", price: 30, icon: "🥁", description: "고창 9경, 판소리의 역사와 소리를 체험하는 박물관" },
+      19: { group: 3, shortName: "동학\n기념관", name: "고창동학농민혁명기념관", location: "공음면", price: 32, icon: "📜", description: "동학농민혁명 유물과 무장포고문을 배우는 기념관" },
+      21: { group: 3, shortName: "무장읍성", name: "무장현 관아와 읍성", location: "무장면", price: 34, icon: "🏯", description: "조선시대 관아 건물과 성곽이 남아 있는 사적" },
+      22: { group: 3, shortName: "황윤석\n도서관", name: "고창황윤석도서관", location: "고창읍", price: 36, icon: "📚", description: "조선 실학자 황윤석 선생을 기리는 친환경 도서관" },
+      23: { group: 3, shortName: "석정온천", name: "석정온천", location: "고창읍", price: 38, icon: "♨️", description: "고창 9경, 게르마늄 성분이 풍부한 치유 온천" },
 
-      22: { group: 4, shortName: "학원농장", name: "학원농장", location: "공음면", price: 42, icon: "🌾", description: "봄 청보리밭·가을 메밀꽃으로 유명한 넓은 농장" },
-      23: { group: 4, shortName: "상하농원", name: "상하농원", location: "상하면", price: 46, icon: "🐄", description: "동물 먹이 주기, 치즈·소시지 만들기 체험 테마파크" },
-      24: { group: 4, shortName: "운곡습지", name: "운곡람사르습지", location: "아산면", price: 50, icon: "🌿", description: "고창 9경, 800여 종 동식물이 사는 생태 보고" },
-      25: { group: 4, shortName: "선운사", name: "선운산도립공원 (선운사)", location: "아산면", price: 55, icon: "⛩️", description: "고창 9경, 천년 고찰 선운사와 꽃무릇·단풍 명소" },
-      26: { group: 4, shortName: "고인돌유적", name: "고창 고인돌유적지", location: "고창읍", price: 60, icon: "🪨", description: "고창 9경, 유네스코 세계문화유산 선사시대 무덤" },
-      27: { group: 4, shortName: "고창읍성", name: "고창읍성 (모양성)", location: "고창읍", price: 70, icon: "🏰", description: "고창 9경, 답성놀이로 유명한 조선시대 대표 성곽" }
+      25: { group: 4, shortName: "학원농장", name: "학원농장", location: "공음면", price: 42, icon: "🌾", description: "봄 청보리밭·가을 메밀꽃으로 유명한 넓은 농장" },
+      26: { group: 4, shortName: "상하농원", name: "상하농원", location: "상하면", price: 46, icon: "🐄", description: "동물 먹이 주기, 치즈·소시지 만들기 체험 테마파크" },
+      27: { group: 4, shortName: "운곡습지", name: "운곡람사르습지", location: "아산면", price: 50, icon: "🌿", description: "고창 9경, 800여 종 동식물이 사는 생태 보고" },
+      29: { group: 4, shortName: "선운사", name: "선운산도립공원 (선운사)", location: "아산면", price: 55, icon: "⛩️", description: "고창 9경, 천년 고찰 선운사와 꽃무릇·단풍 명소" },
+      30: { group: 4, shortName: "고인돌유적", name: "고창 고인돌유적지", location: "고창읍", price: 60, icon: "🪨", description: "고창 9경, 유네스코 세계문화유산 선사시대 무덤" },
+      31: { group: 4, shortName: "고창읍성", name: "고창읍성 (모양성)", location: "고창읍", price: 70, icon: "🏰", description: "고창 9경, 답성놀이로 유명한 조선시대 대표 성곽" }
     };
 
     const CORNERS = {
       0:  { type: "start",    title: "출발",     sub: "+20만 월급", icon: "🏁", bg: "#fff8e1", accent: "#ff8f00" },
-      7:  { type: "prison",   title: "학원",     sub: "2턴 쉬기",   icon: "✏️", bg: "#e3f2fd", accent: "#1565c0" },
-      14: { type: "festival", title: "고창축제", sub: "통행료 2배", icon: "🎡", bg: "#fce4ec", accent: "#c2185b" },
-      21: { type: "tour",     title: "고창투어", sub: "원하는 칸",  icon: "🚌", bg: "#e8f5e9", accent: "#2e7d32" }
+      8:  { type: "prison",   title: "학원",     sub: "2턴 쉬기",   icon: "✏️", bg: "#e3f2fd", accent: "#1565c0" },
+      16: { type: "festival", title: "고창축제", sub: "통행료 2배", icon: "🎡", bg: "#fce4ec", accent: "#c2185b" },
+      24: { type: "tour",     title: "고창투어", sub: "원하는 곳으로",  icon: "🚌", bg: "#e8f5e9", accent: "#2e7d32" }
     };
+
+    // 한 변 = 모서리 1칸 + 명소 6칸 + 가운데 황금열쇠 1칸
+    const SIDE_N = 8, BOARD_N = SIDE_N * 4;
+    const JAIL = 8, FESTIVAL = 16, TOUR = 24;
+    const KEY_LOCAL = 4;
+    const isKeyTile = i => i % SIDE_N === KEY_LOCAL;
 
     const GROUP_COLORS = {
       1: [0x8bc34a, 0x4caf50],
@@ -642,8 +648,8 @@
 
     const STAGE_NAMES = ["빈 땅", "별장", "빌딩", "호텔", "랜드마크"];
 
-    // 황금열쇠: 고창 특산물·축제 카드 (출발을 지나거나 멈추면 1장)
-    // kind: cash(본인 ±), each(친구 모두와 주고받기, +면 받기), all(모두 +), free(통행료 면제권), tour, school
+    // 황금열쇠: 고창 특산물·축제 카드 (황금열쇠 칸에 도착하면 1장)
+    // kind: cash(본인 ±), each(친구 모두와 주고받기, +면 받기), all(모두 +), free(통행료 면제권), tour, school, go(그 칸으로 이동)
     const GOLDEN_KEYS = [
       { icon: "🫐", title: "복분자 수확 도우미", text: "고창 복분자 밭에서 열매 따기를 도왔어요. 수고비를 받아요!", kind: "cash", amount: 10 },
       { icon: "🍉", title: "수박씨 멀리 뱉기 1등", text: "여름 고창 수박 잔치에서 수박씨를 가장 멀리 뱉었어요!", kind: "cash", amount: 15 },
@@ -659,7 +665,9 @@
       { icon: "🍠", title: "해풍 고구마 장터", text: "바닷바람 맞고 자란 고창 고구마를 장터에서 팔았어요.", kind: "cash", amount: 10 },
       { icon: "🚕", title: "길을 잃었어요", text: "길을 잃어 택시를 타고 돌아왔어요.", kind: "cash", amount: -5 },
       { icon: "🌏", title: "고창갯벌 세계유산 기념", text: "고창갯벌이 세계자연유산이 된 것을 축하해요! 모두 선물을 받아요.", kind: "all", amount: 5 },
-      { icon: "📒", title: "숙제를 깜빡했어요", text: "숙제를 안 해서 학원으로 가요. 2턴 쉬어요.", kind: "school" }
+      { icon: "📒", title: "숙제를 깜빡했어요", text: "숙제를 안 해서 학원으로 가요. 2턴 쉬어요.", kind: "school" },
+      { icon: "🌺", title: "선운사 꽃무릇 구경", text: "꽃무릇이 활짝 피었대요! 선운사로 바로 가요. 출발을 지나면 월급도 받아요.", kind: "go", to: 29 },
+      { icon: "🏰", title: "모양성제 초대장", text: "고창읍성에서 축제가 열려요! 고창읍성으로 바로 가요. 출발을 지나면 월급도 받아요.", kind: "go", to: 31 }
     ];
 
     // 고창 명소 퀴즈: 설명을 읽고 알맞은 곳 고르기 (보기는 명소 데이터에서 만듦)
@@ -857,11 +865,11 @@
     let playerTokens = [];
 
     const CORNER_SIZE = 2.3;
-    const PROP_W = 1.56;
+    const PROP_W = 1.42;
     const PROP_D = 2.3;
     const GAP = 0.05;
     const TILE_H = 0.36;
-    const SIDE_CENTER_LEN = 6 * PROP_W + 7 * GAP + CORNER_SIZE;
+    const SIDE_CENTER_LEN = (SIDE_N - 1) * PROP_W + SIDE_N * GAP + CORNER_SIZE;
     const EDGE_OFFSET = SIDE_CENTER_LEN / 2;
 
     function createGrassTexture() {
@@ -974,7 +982,7 @@
       return size;
     }
     function createPropertyTexture(data, bgHex) {
-      const W = 512, H = 756;
+      const W = 512, H = 829;
       const c = document.createElement("canvas");
       c.width = W; c.height = H;
       const ctx = c.getContext("2d");
@@ -1016,23 +1024,23 @@
       const fam = "'Jua', 'Noto Sans KR', sans-serif";
       if (lines.length === 1) {
         fitFont(ctx, lines[0], W - 70, 104, fam);
-        ctx.fillText(lines[0], W / 2, 430);
+        ctx.fillText(lines[0], W / 2, 445);
       } else {
         const sz = Math.min(fitFont(ctx, lines[0], W - 70, 86, fam), fitFont(ctx, lines[1], W - 70, 86, fam));
         ctx.font = `${sz}px ${fam}`;
-        ctx.fillText(lines[0], W / 2, 392);
-        ctx.fillText(lines[1], W / 2, 478);
+        ctx.fillText(lines[0], W / 2, 405);
+        ctx.fillText(lines[1], W / 2, 495);
       }
 
       // 가격 알약
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
       ctx.fillStyle = dark;
-      roundRect(ctx, 116, 574, 280, 104, 52); ctx.fill();
+      roundRect(ctx, 96, 610, 320, 120, 60); ctx.fill();
       ctx.restore();
       ctx.fillStyle = "#ffffff";
-      ctx.font = `64px ${fam}`;
-      ctx.fillText(`${data.price}만`, W / 2, 630);
+      ctx.font = `76px ${fam}`;
+      ctx.fillText(`${data.price}만`, W / 2, 674);
 
       // 가장자리 얇은 선
       ctx.strokeStyle = "rgba(31,38,51,0.10)"; ctx.lineWidth = 6;
@@ -1095,6 +1103,44 @@
       const tex = new THREE.CanvasTexture(c);
       tex.anisotropy = maxAniso;
       return tex;
+    }
+
+    let keyTex = null;
+    function createKeyTexture() {
+      if (keyTex) return keyTex;
+      const W = 512, H = 829, c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const ctx = c.getContext("2d"), fam = "'Jua', 'Noto Sans KR', sans-serif";
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, "#ffe27a"); bg.addColorStop(1, "#f0a51e");
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      // 가운데에서 퍼지는 햇살 무늬
+      ctx.save(); ctx.translate(W / 2, 250); ctx.fillStyle = "rgba(255,255,255,0.22)";
+      for (let k = 0; k < 12; k++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-60, 800); ctx.lineTo(60, 800); ctx.fill(); }
+      ctx.restore();
+      ctx.strokeStyle = "#fff6d6"; ctx.lineWidth = 12; roundRect(ctx, 24, 24, W - 48, H - 48, 40); ctx.stroke();
+      ctx.fillStyle = "#fffdf6"; roundRect(ctx, 50, 440, W - 100, 310, 44); ctx.fill();
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#a35a00";
+      ctx.font = `118px ${fam}`; ctx.fillText("황금", W / 2, 535); ctx.fillText("열쇠", W / 2, 662);
+      keyTex = new THREE.CanvasTexture(c);
+      keyTex.anisotropy = maxAniso;
+      return keyTex;
+    }
+    // 황금열쇠 칸 위에서 천천히 도는 열쇠
+    const keyProps = [];
+    function addKeyProp(i) {
+      const gold = M(0xffc02e, { r: 0.22, m: 0.75, e: 0x8a5200, ei: 0.35 });
+      const spin = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.065, 12, 28), gold);
+      ring.position.y = 0.95; ring.castShadow = true; spin.add(ring);
+      addCyl(spin, 0.055, 0.055, 0.58, 12, gold, 0, 0.47, 0);
+      addBox(spin, 0.2, 0.08, 0.08, gold, 0.12, 0.24, 0);
+      addBox(spin, 0.15, 0.08, 0.08, gold, 0.1, 0.38, 0);
+      const pl = buildingPlacement(i);
+      spin.position.set(pl.x, pl.y + 0.08, pl.z);
+      scene.add(spin);
+      keyProps.push(spin);
     }
 
     function createDiceTexture(num) {
@@ -1915,8 +1961,8 @@
       if (!w || !h) return; // 숨겨진 창(크기 0)에서는 카메라가 NaN이 되지 않도록 건너뜀
       camera.aspect = w / h;
       const scale = Math.max(1.0, 1.32 / Math.max(0.55, camera.aspect));
-      camPosIso.set(20.5 * scale, 21.8 * scale, 20.5 * scale);
-      camPosTop.set(0.01, 29.5 * scale, 0.01);
+      camPosIso.set(21.3 * scale, 22.6 * scale, 21.3 * scale);
+      camPosTop.set(0.01, 30.8 * scale, 0.01);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (gfx.composer) { gfx.composer.setPixelRatio(renderer.getPixelRatio()); gfx.composer.setSize(w, h); }
@@ -2128,35 +2174,35 @@
     function buildTiles() {
       const sideMatWhite = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 });
 
-      for (let i = 0; i < 28; i++) {
+      for (let i = 0; i < BOARD_N; i++) {
         let x = 0, z = 0, w = PROP_W, d = PROP_D, rotY = 0;
-        const isCorner = (i % 7 === 0);
+        const isCorner = (i % SIDE_N === 0);
 
         if (i === 0) {
           x = EDGE_OFFSET; z = EDGE_OFFSET; w = d = CORNER_SIZE;
-        } else if (i < 7) {
+        } else if (i < SIDE_N) {
           const step = i;
           x = EDGE_OFFSET - (CORNER_SIZE / 2 + GAP + (step - 0.5) * PROP_W + (step - 1) * GAP);
           z = EDGE_OFFSET;
           rotY = 0;
-        } else if (i === 7) {
+        } else if (i === SIDE_N) {
           x = -EDGE_OFFSET; z = EDGE_OFFSET; w = d = CORNER_SIZE;
-        } else if (i < 14) {
-          const step = i - 7;
+        } else if (i < SIDE_N * 2) {
+          const step = i - SIDE_N;
           x = -EDGE_OFFSET;
           z = EDGE_OFFSET - (CORNER_SIZE / 2 + GAP + (step - 0.5) * PROP_W + (step - 1) * GAP);
           rotY = Math.PI / 2;
-        } else if (i === 14) {
+        } else if (i === SIDE_N * 2) {
           x = -EDGE_OFFSET; z = -EDGE_OFFSET; w = d = CORNER_SIZE;
-        } else if (i < 21) {
-          const step = i - 14;
+        } else if (i < SIDE_N * 3) {
+          const step = i - SIDE_N * 2;
           x = -EDGE_OFFSET + (CORNER_SIZE / 2 + GAP + (step - 0.5) * PROP_W + (step - 1) * GAP);
           z = -EDGE_OFFSET;
           rotY = 0;
-        } else if (i === 21) {
+        } else if (i === SIDE_N * 3) {
           x = EDGE_OFFSET; z = -EDGE_OFFSET; w = d = CORNER_SIZE;
         } else {
-          const step = i - 21;
+          const step = i - SIDE_N * 3;
           x = EDGE_OFFSET;
           z = -EDGE_OFFSET + (CORNER_SIZE / 2 + GAP + (step - 0.5) * PROP_W + (step - 1) * GAP);
           rotY = Math.PI / 2;
@@ -2168,10 +2214,13 @@
         if (isCorner) {
           topTex = createCornerTexture(CORNERS[i]);
           sideColor = 0xf1f5f9;
+        } else if (isKeyTile(i)) {
+          topTex = createKeyTexture();
+          sideColor = 0xc98a12;
         } else {
           const data = GOCHANG_PLACES[i];
           const [cStart, cEnd] = GROUP_COLORS[data.group];
-          const localIdx = (i % 7) - 1;
+          const local = i % SIDE_N, localIdx = local - (local > KEY_LOCAL ? 2 : 1);
           const blended = lerpColorHex(cStart, cEnd, localIdx / 5);
           sideColor = lerpColorHex(blended, 0x000000, 0.12);
           topTex = createPropertyTexture(data, hexToCss(blended));
@@ -2198,7 +2247,8 @@
         scene.add(mesh);
         tileMeshes[i] = mesh;
 
-        if (!isCorner) {
+        if (isKeyTile(i)) addKeyProp(i);
+        if (!isCorner && !isKeyTile(i)) {
           const bar = new THREE.Mesh(
             new THREE.BoxGeometry(w - 0.14, 0.1, 0.24),
             new THREE.MeshStandardMaterial({
@@ -2210,9 +2260,9 @@
           );
           let bx = x, bz = z;
           const inward = -(d / 2 - 0.12); // 바깥쪽 가장자리 (건물과 겹치지 않게)
-          if (i < 7) bz -= inward;
-          else if (i < 14) { bx += inward; bar.rotation.y = Math.PI / 2; }
-          else if (i < 21) bz += inward;
+          if (i < SIDE_N) bz -= inward;
+          else if (i < SIDE_N * 2) { bx += inward; bar.rotation.y = Math.PI / 2; }
+          else if (i < SIDE_N * 3) bz += inward;
           else { bx -= inward; bar.rotation.y = Math.PI / 2; }
           bar.position.set(bx, TILE_H + 0.05, bz);
           bar.visible = false;
@@ -2517,7 +2567,7 @@
       wrap.add(o);
       return wrap;
     }
-    const LANDMARK_MODELS = { 23: "L_sangha", 24: "L_ungok", 25: "L_seonunsa", 26: "L_dolmen", 27: "L_eupseong" };
+    const LANDMARK_MODELS = { 26: "L_sangha", 27: "L_ungok", 29: "L_seonunsa", 30: "L_dolmen", 31: "L_eupseong" };
     function createModelBuilding(tileIdx, stage, colorHex) {
       const g = new THREE.Group();
       if (stage <= 3) {
@@ -2619,7 +2669,7 @@
       const red = M(0xb3261e, { r: 0.45 });
       const green = M(0x2e8b57, { r: 0.5 });
       const stone = M(0xb8b2a6, { r: 0.85 });
-      if (tileIdx === 27) { // 고창읍성
+      if (tileIdx === 31) { // 고창읍성
         addBox(L, 1.08, 0.42, 0.18, stone, 0, 0.21, -0.32);
         addBox(L, 0.18, 0.42, 0.62, stone, -0.45, 0.21, 0);
         addBox(L, 0.18, 0.42, 0.62, stone, 0.45, 0.21, 0);
@@ -2631,7 +2681,7 @@
         addHipRoof(L, 0.82, 0.3, 0.5, tileRoof, 0, 0.86, 0.26);
         addHipRoof(L, 0.5, 0.22, 0.3, tileRoof, 0, 1.12, 0.26);
         addSph(L, 0.05, m.gold, 0, 1.36, 0.26);
-      } else if (tileIdx === 26) { // 고인돌
+      } else if (tileIdx === 30) { // 고인돌
         addSph(L, 0.5, M(0x6fae45, { r: 0.9 }), 0, 0, 0, 1.15, 0.25, 0.85);
         addBox(L, 0.2, 0.5, 0.32, stone, -0.25, 0.3, 0);
         addBox(L, 0.2, 0.46, 0.32, stone, 0.25, 0.28, 0.02);
@@ -2639,7 +2689,7 @@
         cap.rotation.y = 0.3;
         addBox(L, 0.26, 0.16, 0.03, m.gold, 0.38, 0.12, 0.38);
         [[-0.45, 0.3], [0.48, -0.25], [-0.4, -0.3]].forEach(([x, z]) => addSph(L, 0.08, stone, x, 0.05, z, 1, 0.6, 1));
-      } else if (tileIdx === 25) { // 선운사
+      } else if (tileIdx === 29) { // 선운사
         addBox(L, 1.05, 0.14, 0.75, stone, 0, 0.07, 0);
         addBox(L, 0.8, 0.42, 0.52, M(0xf2e6d0, { r: 0.7 }), 0, 0.35, 0);
         for (let k = -2; k <= 2; k++) addCyl(L, 0.025, 0.025, 0.44, 8, red, k * 0.19, 0.36, 0.28);
@@ -2652,7 +2702,7 @@
           addSph(L, 0.11, M(0x2f6f3a, { r: 0.8 }), x, 0.14, z);
           addSph(L, 0.035, M(0xe53935, { e: 0x8b0000, ei: 0.3 }), x + 0.05, 0.2, z + 0.08);
         });
-      } else if (tileIdx === 24) { // 운곡습지
+      } else if (tileIdx === 27) { // 운곡습지
         const pond = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.03, 28), M(0x3fa7c4, { r: 0.1, m: 0.3, t: 0.85 }));
         pond.position.set(-0.1, 0.02, 0.05); pond.scale.z = 0.8; L.add(pond);
         addBox(L, 0.9, 0.04, 0.12, m.wood, 0.05, 0.08, 0.05, 0.2);
@@ -2665,7 +2715,7 @@
         addHipRoof(L, 0.4, 0.2, 0.4, M(0x6b4f3a), 0.45, 1.05, -0.18);
         addSph(L, 0.06, M(0xffffff), -0.25, 0.2, -0.05, 1, 0.8, 1.6);
         addCyl(L, 0.008, 0.008, 0.14, 4, M(0xf0a020), -0.25, 0.08, -0.05);
-      } else if (tileIdx === 23) { // 상하농원
+      } else if (tileIdx === 26) { // 상하농원
         addBox(L, 0.6, 0.45, 0.5, red, -0.12, 0.225, 0);
         addGable(L, 0.66, 0.4, 0.7, M(0xf4f1ea, { r: 0.6 }), -0.12, 0.45, 0);
         addBox(L, 0.2, 0.26, 0.03, M(0xffffff), -0.12, 0.13, 0.26);
@@ -2710,9 +2760,9 @@
       const pos = tilePositions[tileIdx];
       const shift = 0.6;
       let x = pos.x, z = pos.z, ry = 0;
-      if (tileIdx < 7) { z -= shift; ry = 0; }
-      else if (tileIdx < 14) { x += shift; ry = -Math.PI / 2; }
-      else if (tileIdx < 21) { z += shift; ry = Math.PI; }
+      if (tileIdx < SIDE_N) { z -= shift; ry = 0; }
+      else if (tileIdx < SIDE_N * 2) { x += shift; ry = -Math.PI / 2; }
+      else if (tileIdx < SIDE_N * 3) { z += shift; ry = Math.PI; }
       else { x -= shift; ry = Math.PI / 2; }
       return { x, y: pos.y, z, ry };
     }
@@ -3511,6 +3561,7 @@
         waterMesh.material.opacity = 0.44 + Math.sin(elapsed * 1.5) * 0.04;
       }
 
+      keyProps.forEach((k, i) => { k.rotation.y = elapsed * 1.3 + i; k.position.y = TILE_H + 0.1 + Math.sin(elapsed * 2 + i) * 0.05; });
       koiList.forEach(k => {
         k.angle += k.speed * dt;
         const nx = Math.cos(k.angle) * k.radius;
@@ -3922,7 +3973,7 @@
         if (gameState.doubleCount >= 3) {
           gameState.doubleCount = 0;
           showToast(`⚠️ 3연속 더블! 학원으로 이동합니다!`, "#fca5a5");
-          await jumpPlayerTo(p, 7, false);
+          await jumpPlayerTo(p, JAIL, false);
           await goToAcademy(p);
           return;
         }
@@ -3938,12 +3989,11 @@
       emit("move", { pid: p.id, steps });
       for (let s = 0; s < steps; s++) {
         const oldPos = p.pos;
-        const newPos = (p.pos + 1) % 28;
+        const newPos = (p.pos + 1) % BOARD_N;
         p.pos = newPos;
         await animateHop(p, tilePositions[oldPos], tilePositions[newPos]);
         if (newPos === 0) {
           p.cash += 20;
-          p.pendingKey = true;
           p.laps = (p.laps || 0) + 1;
           sfx.coin();
           showToast(`💰 출발 통과! 월급 +20만 원`, "#86efac");
@@ -3960,7 +4010,6 @@
       const oldPos = p.pos;
       if (giveSalary && targetIdx < oldPos) {
         p.cash += 20;
-        p.pendingKey = true;
         p.laps = (p.laps || 0) + 1;
         sfx.coin();
         showToast(`💰 출발 통과! 월급 +20만 원`, "#86efac");
@@ -4003,21 +4052,21 @@
     }
 
     async function handleLanding(p, earnedDouble) {
-      if (p.pendingKey) {
-        p.pendingKey = false;
-        const turnOver = await showGoldenKey(p, earnedDouble);
-        if (turnOver || gameState.over) return;
-      }
       const idx = p.pos;
+      if (isKeyTile(idx)) {
+        const turnOver = await showGoldenKey(p, earnedDouble);
+        if (!turnOver && !gameState.over) setTimeout(() => nextTurn(earnedDouble), 500);
+        return;
+      }
       if (idx === 0) {
         setTimeout(() => nextTurn(earnedDouble), 600);
         return;
       }
-      if (idx === 7) {
+      if (idx === JAIL) {
         await goToAcademy(p);
         return;
       }
-      if (idx === 14) {
+      if (idx === FESTIVAL) {
         const myProps = Object.values(gameState.tiles).filter(t => t.owner === p.id && !t.festival);
         if (myProps.length > 0) {
           showFestivalPicker(p, myProps, earnedDouble);
@@ -4027,12 +4076,19 @@
         }
         return;
       }
-      if (idx === 21) {
+      if (idx === TOUR) {
         p.tourReady = true;
         sfx.fanfare();
-        showToast(`🚌 고창투어! 다음 턴에 원하는 칸으로 이동해요.`, "#86efac");
+        showToast(`🚌 ${p.name}, 고창투어! 다음 차례에 원하는 곳으로 가요.`, "#86efac");
         updateHUD();
-        setTimeout(() => nextTurn(earnedDouble), 900);
+        openModal(`
+          <div class="text-center">
+            <div class="text-6xl mb-2">🚌</div>
+            <h3 class="font-jua text-3xl text-emerald-300 mb-2">고창투어 버스에 탔어요!</h3>
+            <p class="text-slate-200 mb-4">${earnedDouble ? "더블이라 바로 이어서" : "다음 차례에"} <b class="text-amber-300">주사위를 굴리지 않고</b><br>고창 어디든 원하는 곳으로 갈 수 있어요.</p>
+            <button id="gkey-ok" class="btn-roll w-full py-3 rounded-xl font-jua text-xl text-white">확인</button>
+          </div>`);
+        document.getElementById("gkey-ok").onclick = () => { closeModal(); nextTurn(earnedDouble); };
         return;
       }
 
@@ -4117,6 +4173,8 @@
           p.tourReady = true; result = "다음 차례에 고창투어";
         } else if (card.kind === "school") {
           result = "학원으로 이동";
+        } else if (card.kind === "go") {
+          result = `${GOCHANG_PLACES[card.to].name}으로 이동`.replace("(선운사)으로", "(선운사)로");
         }
         sfx.coin();
         emit("key", { pid: p.id, i: cardIdx, result });
@@ -4135,8 +4193,14 @@
           closeModal();
           if (card.kind === "school") {
             gameState.doubleCount = 0;
-            await jumpPlayerTo(p, 7, false);
+            await jumpPlayerTo(p, JAIL, false);
             await goToAcademy(p);
+            resolve(true);
+            return;
+          }
+          if (card.kind === "go") {
+            await jumpPlayerTo(p, card.to, true);
+            await handleLanding(p, earnedDouble);
             resolve(true);
             return;
           }
@@ -4329,7 +4393,7 @@
 
     function showPrisonModal(p) {
       if (teacher) {
-        camFocus = new THREE.Vector3(tilePositions[7].x - 0.3, -1.2, tilePositions[7].z + 0.3);
+        camFocus = new THREE.Vector3(tilePositions[JAIL].x - 0.3, -1.2, tilePositions[JAIL].z + 0.3);
         teacher.faceTo = playerTokens[p.id].position.clone();
         showTeacherBubble(`${callName(p.name)}, 숙제는 다 했니? 📝`, true);
       }
@@ -4412,12 +4476,17 @@
 
     function showTourPicker(p) {
       let itemsHtml = "";
-      for (let i = 0; i < 28; i++) {
-        if (i === 21) continue;
-        const isCorner = (i % 7 === 0);
+      for (let i = 0; i < BOARD_N; i++) {
+        if (i === TOUR || isKeyTile(i)) continue;      // 황금열쇠는 직접 고를 수 없어요
+        const isCorner = (i % SIDE_N === 0);
         const icon = isCorner ? CORNERS[i].icon : GOCHANG_PLACES[i].icon;
         const label = isCorner ? CORNERS[i].title : GOCHANG_PLACES[i].name;
-        const sub = isCorner ? CORNERS[i].sub : `${GOCHANG_PLACES[i].price}만`;
+        const t = gameState.tiles[i];
+        const own = t && t.owner !== null ? gameState.players[t.owner] : null;
+        const sub = isCorner ? CORNERS[i].sub
+          : !own ? `빈 땅 · ${GOCHANG_PLACES[i].price}만`
+          : own.id === p.id ? `<b class="text-emerald-300">내 땅${t.stage < 4 ? " · 더 지을 수 있어요" : ""}</b>`
+          : `<b class="text-red-300">${own.name} 땅 · 통행료 ${getToll(t)}만</b>`;
         itemsHtml += `
           <button data-idx="${i}" class="tour-pick flex items-center gap-2 bg-slate-800 hover:bg-emerald-900/50 border border-slate-600 hover:border-emerald-400 rounded-xl px-2.5 py-2 text-left transition">
             <span class="text-xl">${icon}</span>
@@ -4751,9 +4820,9 @@
         players: names.map((n, i) => ({
           id: i, name: cleanName(n), color: PLAYER_PRESETS[i].color, hex: PLAYER_PRESETS[i].hex,
           avatar: PLAYER_PRESETS[i].avatar, cash, pos: 0, prisonTurns: 0, tourReady: false,
-          bankrupt: false, tollFree: 0, pendingKey: false, laps: 0
+          bankrupt: false, tollFree: 0, laps: 0
         })),
-        tiles, currentIdx: 0, turnCount: 1, doubleCount: 0, over: false, seq: 0,
+        tiles, board: BOARD_N, currentIdx: 0, turnCount: 1, doubleCount: 0, over: false, seq: 0,
         endAt: Date.now() + minutes * 60000
       };
     }
@@ -4761,7 +4830,7 @@
       const tiles = {};
       Object.values(gameState.tiles).forEach(t => { tiles[t.index] = [t.owner, t.stage, !!t.festival]; });
       return {
-        players: gameState.players, tiles, currentIdx: gameState.currentIdx,
+        players: gameState.players, tiles, board: BOARD_N, currentIdx: gameState.currentIdx,
         turnCount: gameState.turnCount, doubleCount: gameState.doubleCount,
         over: gameState.over, endAt: gameState.endAt, seq: gameState.seq || 0
       };
@@ -4780,7 +4849,7 @@
         }
       });
       playerTokens.forEach((tok, i) => { const p = gameState.players[i]; tok.visible = !!p && !p.bankrupt; });
-      for (let i = 0; i < 28; i++) repositionTokensOnTile(i);
+      for (let i = 0; i < BOARD_N; i++) repositionTokensOnTile(i);
       updateSeason();
     }
     function applyState(s, by) {
@@ -5260,7 +5329,7 @@
         document.getElementById("dash-rooms").innerHTML = rooms.map(([rid, r]) => {
           let s = null;
           try { s = JSON.parse(r.state); } catch (e) {}
-          if (!s) return "";
+          if (!s || s.board !== BOARD_N) return "";      // 칸 수가 바뀌기 전의 게임
           const over = stateOver(s);
           const rows = rankRoom(s);
           const feed = feeds[rid] || [];
@@ -5293,7 +5362,7 @@
       }
     }
     // 시간이 다 되면 기기마다 스스로 끝내므로, 저장된 상태에 over가 없어도 끝난 방으로 봐요
-    const stateOver = st => !st || st.over || Date.now() > st.endAt;
+    const stateOver = st => !st || st.over || st.board !== BOARD_N || Date.now() > st.endAt;
     function roomOver(r) { try { return stateOver(JSON.parse(r.state)); } catch (e) { return true; } }
 
     // ---------- 선생님: 방마다 최근 소식 ----------
@@ -5624,6 +5693,11 @@
       const net = online.net;
       const room = await net.get(P.room(game, rid));
       if (!room) return;
+      if (JSON.parse(room.state).board !== BOARD_N) {
+        await net.remove(P.assign(online.me));
+        lobMsg("게임판이 새로워졌어요. 방을 새로 만들어 시작해요.");
+        return;
+      }
       // 시작된 방의 초대 코드가 남아 있으면 치워요 (방장 인터넷이 끊겼을 때)
       if (rid[0] === "s") net.remove(P.lob(game, rid.slice(1))).catch(() => {});
       if (online.logUnsub) online.logUnsub();
