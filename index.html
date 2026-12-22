@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>고창의 마블 3D</title>
-  <meta name="claude:search" content="고창군 관광 명소 24곳을 여행하는 초등학생용 3D 보드게임입니다. 2~4명이 주사위를 굴려 명소를 사고 별장·빌딩·호텔·랜드마크를 짓습니다. 고창 특산물 황금열쇠 카드와 명소 퀴즈로 지역을 배웁니다. 부루마블 같은 땅따먹기 보드게임입니다." />
+  <meta name="claude:search" content="고창군 관광 명소 28곳을 여행하는 초등학생용 3D 보드게임입니다. 2~4명이 주사위를 굴려 명소를 사고 별장·빌딩·호텔·랜드마크를 짓습니다. 고창 특산물 황금열쇠 카드와 명소 퀴즈로 지역을 배웁니다. 부루마블 같은 땅따먹기 보드게임입니다." />
   <!-- Google Fonts: Jua & Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -369,9 +369,9 @@
         <h1 class="font-jua text-4xl sm:text-5xl text-amber-300 drop-shadow-[0_3px_6px_rgba(0,0,0,0.8)] tracking-wide">
           고창의 마블 3D
         </h1>
-        <p class="text-slate-300 text-xs sm:text-sm mt-1">2~4명의 친구와 함께 고창 명소 24곳을 여행해요!</p>
+        <p class="text-slate-300 text-xs sm:text-sm mt-1">2~4명의 친구와 함께 고창 명소 28곳을 여행해요!</p>
         <ul class="text-left text-slate-300 text-xs sm:text-sm mt-3 space-y-0.5 bg-slate-800/60 rounded-xl px-3 py-2">
-          <li>🏁 출발을 지나면 월급 20만 원! 🔑 칸에 서면 <b class="text-amber-300">황금열쇠</b> 1장</li>
+          <li>🏁 출발을 지나면 월급 20만 원! 🔑 칸에 서면 <b class="text-amber-300">황금열쇠</b> 1장, 💰 칸에 서면 모인 기금</li>
           <li>📮 빈 땅에서는 <b class="text-sky-300">고창 퀴즈</b>를 맞히면 건설비 20% 할인</li>
           <li>🏰 4단계 랜드마크를 지어 통행료를 많이 받아요</li>
         </ul>
@@ -587,50 +587,58 @@
 
   <script>
     // =========================================================================
-    // 1. EXACT 24 VERIFIED GOCHANG PLACES & BOARD DATA (32 TILES: 명소 24 + 모서리 4 + 황금열쇠 4)
+    // 1. GOCHANG PLACES & BOARD DATA (40 TILES: 명소 28 + 모서리 4 + 황금열쇠 6 + 기금 2)
     // =========================================================================
     const GOCHANG_PLACES = {
       1:  { group: 1, shortName: "서점마을", name: "고창서점마을", location: "대산면", price: 5, icon: "📚", description: "작은 책방들이 모여 있는 책 읽는 마을" },
       2:  { group: 1, shortName: "광승서가", name: "광승서가", location: "해리면", price: 6, icon: "📖", description: "바닷가 마을에 있는 아늑한 작은 도서관" },
-      3:  { group: 1, shortName: "동림저수지", name: "동림저수지", location: "성내면", price: 8, icon: "🦆", description: "겨울 철새 가창오리 떼를 볼 수 있는 생태 탐방지" },
-      5:  { group: 1, shortName: "책마을해리", name: "책마을해리", location: "해리면", price: 10, icon: "🏫", description: "폐교(옛 나성초)를 꾸민 책·출판 체험 공간" },
-      6:  { group: 1, shortName: "무장기포지", name: "무장기포지", location: "공음면", price: 12, icon: "🚩", description: "동학농민혁명이 시작된 역사적 유적지" },
-      7:  { group: 1, shortName: "치유의숲", name: "국립고창치유의숲", location: "고창읍", price: 14, icon: "🌲", description: "편백숲 향기를 맡으며 걷는 산림욕장" },
+      4:  { group: 1, shortName: "고창\n전통시장", name: "고창전통시장", location: "고창읍", price: 7, icon: "🛒", description: "끝자리가 3일과 8일인 날에 장이 서는 북적북적한 시장" },
+      5:  { group: 1, shortName: "동림저수지", name: "동림저수지", location: "성내면", price: 8, icon: "🦆", description: "겨울 철새 가창오리 떼를 볼 수 있는 생태 탐방지" },
+      6:  { group: 1, shortName: "책마을해리", name: "책마을해리", location: "해리면", price: 10, icon: "🏫", description: "폐교(옛 나성초)를 꾸민 책·출판 체험 공간" },
+      8:  { group: 1, shortName: "무장기포지", name: "무장기포지", location: "공음면", price: 12, icon: "🚩", description: "동학농민혁명이 시작된 역사적 유적지" },
+      9:  { group: 1, shortName: "치유의숲", name: "국립고창치유의숲", location: "고창읍", price: 14, icon: "🌲", description: "편백숲 향기를 맡으며 걷는 산림욕장" },
 
-      9:  { group: 2, shortName: "하전갯벌", name: "하전갯벌", location: "심원면", price: 16, icon: "🐚", description: "아름다운 어촌 100선, 바지락·갯벌 체험마을" },
-      10:  { group: 2, shortName: "만돌갯벌", name: "만돌갯벌", location: "심원면", price: 18, icon: "🦀", description: "넓은 갯벌에서 조개와 게를 만나는 체험 마을" },
-      11: { group: 2, shortName: "갯벌센터", name: "람사르고창갯벌센터", location: "심원면", price: 20, icon: "🏛️", description: "세계자연유산 고창갯벌을 지키는 체험·홍보 거점" },
-      13: { group: 2, shortName: "동호해변", name: "동호해수욕장", location: "해리면", price: 22, icon: "🏖️", description: "고창 9경, 경사가 완만하고 모래가 고운 바다" },
-      14: { group: 2, shortName: "구시포해변", name: "구시포해수욕장", location: "상하면", price: 24, icon: "🌅", description: "가막도 전망과 노을이 아름다운 금모래 해변" },
-      15: { group: 2, shortName: "문수사", name: "문수사", location: "고수면", price: 26, icon: "🍁", description: "고창 9경, 천연기념물 단풍나무 숲길이 유명한 절" },
+      11: { group: 2, shortName: "하전갯벌", name: "하전갯벌", location: "심원면", price: 16, icon: "🐚", description: "아름다운 어촌 100선, 바지락·갯벌 체험마을" },
+      12: { group: 2, shortName: "만돌갯벌", name: "만돌갯벌", location: "심원면", price: 18, icon: "🦀", description: "넓은 갯벌에서 조개와 게를 만나는 체험 마을" },
+      14: { group: 2, shortName: "갯벌센터", name: "람사르고창갯벌센터", location: "심원면", price: 20, icon: "🏛️", description: "세계자연유산 고창갯벌을 지키는 체험·홍보 거점" },
+      15: { group: 2, shortName: "동호해변", name: "동호해수욕장", location: "해리면", price: 22, icon: "🏖️", description: "고창 9경, 경사가 완만하고 모래가 고운 바다" },
+      16: { group: 2, shortName: "구시포해변", name: "구시포해수욕장", location: "상하면", price: 24, icon: "🌅", description: "가막도 전망과 노을이 아름다운 금모래 해변" },
+      18: { group: 2, shortName: "병바위", name: "고창 병바위", location: "아산면", price: 25, icon: "🏺", description: "호리병이 거꾸로 선 모양, 신선 전설이 담긴 명승 바위" },
+      19: { group: 2, shortName: "문수사", name: "문수사", location: "고수면", price: 26, icon: "🍁", description: "고창 9경, 천연기념물 단풍나무 숲길이 유명한 절" },
 
-      17: { group: 3, shortName: "신재효고택", name: "동리 신재효 고택", location: "고창읍", price: 28, icon: "🏡", description: "판소리 여섯 마당을 정리한 신재효 선생의 옛집" },
-      18: { group: 3, shortName: "판소리\n박물관", name: "판소리박물관", location: "고창읍", price: 30, icon: "🥁", description: "고창 9경, 판소리의 역사와 소리를 체험하는 박물관" },
-      19: { group: 3, shortName: "동학\n기념관", name: "고창동학농민혁명기념관", location: "공음면", price: 32, icon: "📜", description: "동학농민혁명 유물과 무장포고문을 배우는 기념관" },
-      21: { group: 3, shortName: "무장읍성", name: "무장현 관아와 읍성", location: "무장면", price: 34, icon: "🏯", description: "조선시대 관아 건물과 성곽이 남아 있는 사적" },
-      22: { group: 3, shortName: "황윤석\n도서관", name: "고창황윤석도서관", location: "고창읍", price: 36, icon: "📚", description: "조선 실학자 황윤석 선생을 기리는 친환경 도서관" },
-      23: { group: 3, shortName: "석정온천", name: "석정온천", location: "고창읍", price: 38, icon: "♨️", description: "고창 9경, 게르마늄 성분이 풍부한 치유 온천" },
+      21: { group: 3, shortName: "신재효고택", name: "동리 신재효 고택", location: "고창읍", price: 28, icon: "🏡", description: "판소리 여섯 마당을 정리한 신재효 선생의 옛집" },
+      22: { group: 3, shortName: "판소리\n박물관", name: "판소리박물관", location: "고창읍", price: 30, icon: "🥁", description: "고창 9경, 판소리의 역사와 소리를 체험하는 박물관" },
+      24: { group: 3, shortName: "동학\n기념관", name: "고창동학농민혁명기념관", location: "공음면", price: 32, icon: "📜", description: "동학농민혁명 유물과 무장포고문을 배우는 기념관" },
+      25: { group: 3, shortName: "전봉준\n생가터", name: "전봉준 장군 생가터", location: "고창읍", price: 33, icon: "🎋", description: "녹두장군이라 불린 동학농민혁명 지도자가 태어난 집터" },
+      26: { group: 3, shortName: "무장읍성", name: "무장현 관아와 읍성", location: "무장면", price: 34, icon: "🏯", description: "조선시대 관아 건물과 성곽이 남아 있는 사적" },
+      28: { group: 3, shortName: "황윤석\n도서관", name: "고창황윤석도서관", location: "고창읍", price: 36, icon: "📚", description: "조선 실학자 황윤석 선생을 기리는 친환경 도서관" },
+      29: { group: 3, shortName: "석정온천", name: "석정온천", location: "고창읍", price: 38, icon: "♨️", description: "고창 9경, 게르마늄 성분이 풍부한 치유 온천" },
 
-      25: { group: 4, shortName: "학원농장", name: "학원농장", location: "공음면", price: 42, icon: "🌾", description: "봄 청보리밭·가을 메밀꽃으로 유명한 넓은 농장" },
-      26: { group: 4, shortName: "상하농원", name: "상하농원", location: "상하면", price: 46, icon: "🐄", description: "동물 먹이 주기, 치즈·소시지 만들기 체험 테마파크" },
-      27: { group: 4, shortName: "운곡습지", name: "운곡람사르습지", location: "아산면", price: 50, icon: "🌿", description: "고창 9경, 800여 종 동식물이 사는 생태 보고" },
-      29: { group: 4, shortName: "선운사", name: "선운산도립공원 (선운사)", location: "아산면", price: 55, icon: "⛩️", description: "고창 9경, 천년 고찰 선운사와 꽃무릇·단풍 명소" },
-      30: { group: 4, shortName: "고인돌유적", name: "고창 고인돌유적지", location: "고창읍", price: 60, icon: "🪨", description: "고창 9경, 유네스코 세계문화유산 선사시대 무덤" },
-      31: { group: 4, shortName: "고창읍성", name: "고창읍성 (모양성)", location: "고창읍", price: 70, icon: "🏰", description: "고창 9경, 답성놀이로 유명한 조선시대 대표 성곽" }
+      31: { group: 4, shortName: "학원농장", name: "학원농장", location: "공음면", price: 42, icon: "🌾", description: "봄 청보리밭·가을 메밀꽃으로 유명한 넓은 농장" },
+      32: { group: 4, shortName: "미당\n시문학관", name: "미당시문학관", location: "부안면", price: 44, icon: "🖋️", description: "문 닫은 초등학교를 고쳐 만든, 서정주 시인의 문학관" },
+      34: { group: 4, shortName: "상하농원", name: "상하농원", location: "상하면", price: 46, icon: "🐄", description: "동물 먹이 주기, 치즈·소시지 만들기 체험 테마파크" },
+      35: { group: 4, shortName: "운곡습지", name: "운곡람사르습지", location: "아산면", price: 50, icon: "🌿", description: "고창 9경, 800여 종 동식물이 사는 생태 보고" },
+      36: { group: 4, shortName: "선운사", name: "선운산도립공원 (선운사)", location: "아산면", price: 55, icon: "⛩️", description: "고창 9경, 천년 고찰 선운사와 꽃무릇·단풍 명소" },
+      38: { group: 4, shortName: "고인돌유적", name: "고창 고인돌유적지", location: "고창읍", price: 60, icon: "🪨", description: "고창 9경, 유네스코 세계문화유산 선사시대 무덤" },
+      39: { group: 4, shortName: "고창읍성", name: "고창읍성 (모양성)", location: "고창읍", price: 70, icon: "🏰", description: "고창 9경, 답성놀이로 유명한 조선시대 대표 성곽" }
     };
 
     const CORNERS = {
       0:  { type: "start",    title: "출발",     sub: "+20만 월급", icon: "🏁", bg: "#fff8e1", accent: "#ff8f00" },
-      8:  { type: "prison",   title: "학원",     sub: "2턴 쉬기",   icon: "✏️", bg: "#e3f2fd", accent: "#1565c0" },
-      16: { type: "festival", title: "고창축제", sub: "통행료 2배", icon: "🎡", bg: "#fce4ec", accent: "#c2185b" },
-      24: { type: "tour",     title: "고창투어", sub: "원하는 곳으로",  icon: "🚌", bg: "#e8f5e9", accent: "#2e7d32" }
+      10: { type: "prison",   title: "학원",     sub: "2턴 쉬기",   icon: "✏️", bg: "#e3f2fd", accent: "#1565c0" },
+      20: { type: "festival", title: "고창축제", sub: "통행료 2배", icon: "🎡", bg: "#fce4ec", accent: "#c2185b" },
+      30: { type: "tour",     title: "고창투어", sub: "원하는 곳으로",  icon: "🚌", bg: "#e8f5e9", accent: "#2e7d32" }
     };
 
-    // 한 변 = 모서리 1칸 + 명소 6칸 + 가운데 황금열쇠 1칸
-    const SIDE_N = 8, BOARD_N = SIDE_N * 4;
-    const JAIL = 8, FESTIVAL = 16, TOUR = 24;
-    const KEY_LOCAL = 4;
-    const isKeyTile = i => i % SIDE_N === KEY_LOCAL;
+    // 한 변 = 모서리 1칸 + 명소 7칸 + 특별한 칸 2칸 (3번째와 7번째)
+    const SIDE_N = 10, BOARD_N = SIDE_N * 4;
+    const JAIL = 10, FESTIVAL = 20, TOUR = 30;
+    const FUND_PAY = 13, FUND_GET = 33;                 // 갯벌 지킴이 기금: 내는 칸, 받는 칸
+    const FUND_FEE = 10, FUND_START = 10;
+    const isSpecial = i => i % SIDE_N === 3 || i % SIDE_N === 7;
+    const isFundTile = i => i === FUND_PAY || i === FUND_GET;
+    const isKeyTile = i => isSpecial(i) && !isFundTile(i);
+    const placeRank = i => { const l = i % SIDE_N; return l - 1 - (l > 3 ? 1 : 0) - (l > 7 ? 1 : 0); };   // 0~6
 
     const GROUP_COLORS = {
       1: [0x8bc34a, 0x4caf50],
@@ -666,8 +674,8 @@
       { icon: "🚕", title: "길을 잃었어요", text: "길을 잃어 택시를 타고 돌아왔어요.", kind: "cash", amount: -5 },
       { icon: "🌏", title: "고창갯벌 세계유산 기념", text: "고창갯벌이 세계자연유산이 된 것을 축하해요! 모두 선물을 받아요.", kind: "all", amount: 5 },
       { icon: "📒", title: "숙제를 깜빡했어요", text: "숙제를 안 해서 학원으로 가요. 2턴 쉬어요.", kind: "school" },
-      { icon: "🌺", title: "선운사 꽃무릇 구경", text: "꽃무릇이 활짝 피었대요! 선운사로 바로 가요. 출발을 지나면 월급도 받아요.", kind: "go", to: 29 },
-      { icon: "🏰", title: "모양성제 초대장", text: "고창읍성에서 축제가 열려요! 고창읍성으로 바로 가요. 출발을 지나면 월급도 받아요.", kind: "go", to: 31 }
+      { icon: "🌺", title: "선운사 꽃무릇 구경", text: "꽃무릇이 활짝 피었대요! 선운사로 바로 가요. 출발을 지나면 월급도 받아요.", kind: "go", to: 36 },
+      { icon: "🏰", title: "모양성제 초대장", text: "고창읍성에서 축제가 열려요! 고창읍성으로 바로 가요. 출발을 지나면 월급도 받아요.", kind: "go", to: 39 }
     ];
 
     // 고창 명소 퀴즈: 설명을 읽고 알맞은 곳 고르기 (보기는 명소 데이터에서 만듦)
@@ -865,7 +873,7 @@
     let playerTokens = [];
 
     const CORNER_SIZE = 2.3;
-    const PROP_W = 1.42;
+    const PROP_W = 1.28;
     const PROP_D = 2.3;
     const GAP = 0.05;
     const TILE_H = 0.36;
@@ -982,7 +990,7 @@
       return size;
     }
     function createPropertyTexture(data, bgHex) {
-      const W = 512, H = 829;
+      const W = 512, H = 920;
       const c = document.createElement("canvas");
       c.width = W; c.height = H;
       const ctx = c.getContext("2d");
@@ -1010,12 +1018,13 @@
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,0.25)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
       ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.arc(W / 2, 168, 96, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(W / 2, 168, 118, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       ctx.lineWidth = 8; ctx.strokeStyle = shadeColor(bgHex, 40);
-      ctx.beginPath(); ctx.arc(W / 2, 168, 96, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(W / 2, 168, 118, 0, Math.PI * 2); ctx.stroke();
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "112px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+      ctx.fillStyle = "#1f2633";        // 반투명 색이 남아 있으면 그림 글자도 흐려져요
+      ctx.font = "134px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
       ctx.fillText(data.icon, W / 2, 176);
 
       // 이름
@@ -1024,23 +1033,23 @@
       const fam = "'Jua', 'Noto Sans KR', sans-serif";
       if (lines.length === 1) {
         fitFont(ctx, lines[0], W - 70, 104, fam);
-        ctx.fillText(lines[0], W / 2, 445);
+        ctx.fillText(lines[0], W / 2, 475);
       } else {
         const sz = Math.min(fitFont(ctx, lines[0], W - 70, 86, fam), fitFont(ctx, lines[1], W - 70, 86, fam));
         ctx.font = `${sz}px ${fam}`;
-        ctx.fillText(lines[0], W / 2, 405);
-        ctx.fillText(lines[1], W / 2, 495);
+        ctx.fillText(lines[0], W / 2, 432);
+        ctx.fillText(lines[1], W / 2, 524);
       }
 
       // 가격 알약
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
       ctx.fillStyle = dark;
-      roundRect(ctx, 96, 610, 320, 120, 60); ctx.fill();
+      roundRect(ctx, 80, 690, 352, 136, 68); ctx.fill();
       ctx.restore();
       ctx.fillStyle = "#ffffff";
-      ctx.font = `76px ${fam}`;
-      ctx.fillText(`${data.price}만`, W / 2, 674);
+      ctx.font = `88px ${fam}`;
+      ctx.fillText(`${data.price}만`, W / 2, 762);
 
       // 가장자리 얇은 선
       ctx.strokeStyle = "rgba(31,38,51,0.10)"; ctx.lineWidth = 6;
@@ -1105,27 +1114,51 @@
       return tex;
     }
 
-    let keyTex = null;
-    function createKeyTexture() {
-      if (keyTex) return keyTex;
-      const W = 512, H = 829, c = document.createElement("canvas");
+    const SPECIAL_LOOK = {
+      key: { bg: ["#ffe27a", "#f0a51e"], ink: "#a35a00", lines: ["황금", "열쇠"] },
+      pay: { bg: ["#9be7dc", "#189a92"], ink: "#0b6660", lines: ["갯벌", "모금"], sub: `${FUND_FEE}만 내기` },
+      get: { bg: ["#c9b6ff", "#7a55d6"], ink: "#4a2a9c", lines: ["기금", "받기"], sub: "모인 돈!" }
+    };
+    const specialTex = {};
+    function createSpecialTexture(kind) {
+      if (specialTex[kind]) return specialTex[kind];
+      const look = SPECIAL_LOOK[kind];
+      const W = 512, H = 920, c = document.createElement("canvas");
       c.width = W; c.height = H;
       const ctx = c.getContext("2d"), fam = "'Jua', 'Noto Sans KR', sans-serif";
       const bg = ctx.createLinearGradient(0, 0, W, H);
-      bg.addColorStop(0, "#ffe27a"); bg.addColorStop(1, "#f0a51e");
+      bg.addColorStop(0, look.bg[0]); bg.addColorStop(1, look.bg[1]);
       ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       // 가운데에서 퍼지는 햇살 무늬
-      ctx.save(); ctx.translate(W / 2, 250); ctx.fillStyle = "rgba(255,255,255,0.22)";
-      for (let k = 0; k < 12; k++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-60, 800); ctx.lineTo(60, 800); ctx.fill(); }
+      ctx.save(); ctx.translate(W / 2, 260); ctx.fillStyle = "rgba(255,255,255,0.22)";
+      for (let k = 0; k < 12; k++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-60, 900); ctx.lineTo(60, 900); ctx.fill(); }
       ctx.restore();
-      ctx.strokeStyle = "#fff6d6"; ctx.lineWidth = 12; roundRect(ctx, 24, 24, W - 48, H - 48, 40); ctx.stroke();
-      ctx.fillStyle = "#fffdf6"; roundRect(ctx, 50, 440, W - 100, 310, 44); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 12; roundRect(ctx, 24, 24, W - 48, H - 48, 40); ctx.stroke();
+      ctx.fillStyle = "#fffdf6"; roundRect(ctx, 50, 460, W - 100, 400, 44); ctx.fill();
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillStyle = "#a35a00";
-      ctx.font = `118px ${fam}`; ctx.fillText("황금", W / 2, 535); ctx.fillText("열쇠", W / 2, 662);
-      keyTex = new THREE.CanvasTexture(c);
-      keyTex.anisotropy = maxAniso;
-      return keyTex;
+      ctx.fillStyle = look.ink;
+      const y = look.sub ? 545 : 590;
+      ctx.font = `124px ${fam}`; ctx.fillText(look.lines[0], W / 2, y); ctx.fillText(look.lines[1], W / 2, y + 130);
+      if (look.sub) { ctx.font = `72px ${fam}`; ctx.fillText(look.sub, W / 2, 795); }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = maxAniso;
+      return (specialTex[kind] = tex);
+    }
+    // 기금 칸 위에서 도는 동전
+    function addFundProp(i) {
+      const gold = M(i === FUND_PAY ? 0x3cc9bd : 0xffc02e, { r: 0.25, m: 0.7, e: i === FUND_PAY ? 0x0a5a54 : 0x8a5200, ei: 0.35 });
+      const spin = new THREE.Group();
+      const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.09, 32), gold);
+      coin.rotation.x = Math.PI / 2; coin.position.y = 0.62; coin.castShadow = true; spin.add(coin);
+      [-0.05, 0.05].forEach(dz => {
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.03, 8, 32), gold);
+        rim.position.set(0, 0.62, dz); spin.add(rim);
+        addBox(spin, 0.09, 0.3, 0.03, gold, 0, 0.62, dz);
+      });
+      const pl = buildingPlacement(i);
+      spin.position.set(pl.x, pl.y + 0.08, pl.z);
+      scene.add(spin);
+      keyProps.push(spin);
     }
     // 황금열쇠 칸 위에서 천천히 도는 열쇠
     const keyProps = [];
@@ -1961,8 +1994,8 @@
       if (!w || !h) return; // 숨겨진 창(크기 0)에서는 카메라가 NaN이 되지 않도록 건너뜀
       camera.aspect = w / h;
       const scale = Math.max(1.0, 1.32 / Math.max(0.55, camera.aspect));
-      camPosIso.set(21.3 * scale, 22.6 * scale, 21.3 * scale);
-      camPosTop.set(0.01, 30.8 * scale, 0.01);
+      camPosIso.set(23.4 * scale, 24.8 * scale, 23.4 * scale);
+      camPosTop.set(0.01, 48 * scale, 0.01);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (gfx.composer) { gfx.composer.setPixelRatio(renderer.getPixelRatio()); gfx.composer.setSize(w, h); }
@@ -2215,13 +2248,15 @@
           topTex = createCornerTexture(CORNERS[i]);
           sideColor = 0xf1f5f9;
         } else if (isKeyTile(i)) {
-          topTex = createKeyTexture();
+          topTex = createSpecialTexture("key");
           sideColor = 0xc98a12;
+        } else if (isFundTile(i)) {
+          topTex = createSpecialTexture(i === FUND_PAY ? "pay" : "get");
+          sideColor = i === FUND_PAY ? 0x127a73 : 0x5f3fb0;
         } else {
           const data = GOCHANG_PLACES[i];
           const [cStart, cEnd] = GROUP_COLORS[data.group];
-          const local = i % SIDE_N, localIdx = local - (local > KEY_LOCAL ? 2 : 1);
-          const blended = lerpColorHex(cStart, cEnd, localIdx / 5);
+                    const blended = lerpColorHex(cStart, cEnd, placeRank(i) / 6);
           sideColor = lerpColorHex(blended, 0x000000, 0.12);
           topTex = createPropertyTexture(data, hexToCss(blended));
         }
@@ -2248,7 +2283,8 @@
         tileMeshes[i] = mesh;
 
         if (isKeyTile(i)) addKeyProp(i);
-        if (!isCorner && !isKeyTile(i)) {
+        if (isFundTile(i)) addFundProp(i);
+        if (!isCorner && !isSpecial(i)) {
           const bar = new THREE.Mesh(
             new THREE.BoxGeometry(w - 0.14, 0.1, 0.24),
             new THREE.MeshStandardMaterial({
@@ -2567,7 +2603,7 @@
       wrap.add(o);
       return wrap;
     }
-    const LANDMARK_MODELS = { 26: "L_sangha", 27: "L_ungok", 29: "L_seonunsa", 30: "L_dolmen", 31: "L_eupseong" };
+    const LANDMARK_MODELS = { 34: "L_sangha", 35: "L_ungok", 36: "L_seonunsa", 38: "L_dolmen", 39: "L_eupseong" };
     function createModelBuilding(tileIdx, stage, colorHex) {
       const g = new THREE.Group();
       if (stage <= 3) {
@@ -2669,7 +2705,7 @@
       const red = M(0xb3261e, { r: 0.45 });
       const green = M(0x2e8b57, { r: 0.5 });
       const stone = M(0xb8b2a6, { r: 0.85 });
-      if (tileIdx === 31) { // 고창읍성
+      if (tileIdx === 39) { // 고창읍성
         addBox(L, 1.08, 0.42, 0.18, stone, 0, 0.21, -0.32);
         addBox(L, 0.18, 0.42, 0.62, stone, -0.45, 0.21, 0);
         addBox(L, 0.18, 0.42, 0.62, stone, 0.45, 0.21, 0);
@@ -2681,7 +2717,7 @@
         addHipRoof(L, 0.82, 0.3, 0.5, tileRoof, 0, 0.86, 0.26);
         addHipRoof(L, 0.5, 0.22, 0.3, tileRoof, 0, 1.12, 0.26);
         addSph(L, 0.05, m.gold, 0, 1.36, 0.26);
-      } else if (tileIdx === 30) { // 고인돌
+      } else if (tileIdx === 38) { // 고인돌
         addSph(L, 0.5, M(0x6fae45, { r: 0.9 }), 0, 0, 0, 1.15, 0.25, 0.85);
         addBox(L, 0.2, 0.5, 0.32, stone, -0.25, 0.3, 0);
         addBox(L, 0.2, 0.46, 0.32, stone, 0.25, 0.28, 0.02);
@@ -2689,7 +2725,7 @@
         cap.rotation.y = 0.3;
         addBox(L, 0.26, 0.16, 0.03, m.gold, 0.38, 0.12, 0.38);
         [[-0.45, 0.3], [0.48, -0.25], [-0.4, -0.3]].forEach(([x, z]) => addSph(L, 0.08, stone, x, 0.05, z, 1, 0.6, 1));
-      } else if (tileIdx === 29) { // 선운사
+      } else if (tileIdx === 36) { // 선운사
         addBox(L, 1.05, 0.14, 0.75, stone, 0, 0.07, 0);
         addBox(L, 0.8, 0.42, 0.52, M(0xf2e6d0, { r: 0.7 }), 0, 0.35, 0);
         for (let k = -2; k <= 2; k++) addCyl(L, 0.025, 0.025, 0.44, 8, red, k * 0.19, 0.36, 0.28);
@@ -2702,7 +2738,7 @@
           addSph(L, 0.11, M(0x2f6f3a, { r: 0.8 }), x, 0.14, z);
           addSph(L, 0.035, M(0xe53935, { e: 0x8b0000, ei: 0.3 }), x + 0.05, 0.2, z + 0.08);
         });
-      } else if (tileIdx === 27) { // 운곡습지
+      } else if (tileIdx === 35) { // 운곡습지
         const pond = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.03, 28), M(0x3fa7c4, { r: 0.1, m: 0.3, t: 0.85 }));
         pond.position.set(-0.1, 0.02, 0.05); pond.scale.z = 0.8; L.add(pond);
         addBox(L, 0.9, 0.04, 0.12, m.wood, 0.05, 0.08, 0.05, 0.2);
@@ -2715,7 +2751,7 @@
         addHipRoof(L, 0.4, 0.2, 0.4, M(0x6b4f3a), 0.45, 1.05, -0.18);
         addSph(L, 0.06, M(0xffffff), -0.25, 0.2, -0.05, 1, 0.8, 1.6);
         addCyl(L, 0.008, 0.008, 0.14, 4, M(0xf0a020), -0.25, 0.08, -0.05);
-      } else if (tileIdx === 26) { // 상하농원
+      } else if (tileIdx === 34) { // 상하농원
         addBox(L, 0.6, 0.45, 0.5, red, -0.12, 0.225, 0);
         addGable(L, 0.66, 0.4, 0.7, M(0xf4f1ea, { r: 0.6 }), -0.12, 0.45, 0);
         addBox(L, 0.2, 0.26, 0.03, M(0xffffff), -0.12, 0.13, 0.26);
@@ -3732,6 +3768,7 @@
       timerId: null,
       busy: false,
       doubleCount: 0,
+      fund: FUND_START,
       over: false
     };
 
@@ -4058,6 +4095,7 @@
         if (!turnOver && !gameState.over) setTimeout(() => nextTurn(earnedDouble), 500);
         return;
       }
+      if (isFundTile(idx)) { showFund(p, idx, earnedDouble); return; }
       if (idx === 0) {
         setTimeout(() => nextTurn(earnedDouble), 600);
         return;
@@ -4146,6 +4184,28 @@
           updateTileBuilding(t.index, 0, 0xffffff);
         }
       });
+    }
+
+    // 갯벌 지킴이 기금: 한 칸에서는 내고, 다른 칸에서는 모인 돈을 모두 받아요
+    function showFund(p, idx, earnedDouble) {
+      const pay = idx === FUND_PAY;
+      const amount = pay ? Math.min(p.cash, FUND_FEE) : gameState.fund;
+      p.cash += pay ? -amount : amount;
+      gameState.fund = pay ? gameState.fund + amount : 0;
+      if (pay) sfx.toll(); else sfx.fanfare();
+      showToast(pay ? `🐚 ${p.name}, 갯벌 모금함에 ${amount}만 원! (모인 돈 ${gameState.fund}만)`
+        : amount > 0 ? `💰 ${p.name}, 갯벌 지킴이 기금 ${amount}만 원을 받았어요!` : `💰 기금이 비어 있어요. 다음에 또 와요!`, pay ? "#99f6e4" : "#ddd6fe");
+      updateHUD();
+      openModal(`
+        <div class="text-center">
+          <div class="text-6xl mb-2">${pay ? "🐚" : "💰"}</div>
+          <h3 class="font-jua text-3xl ${pay ? "text-emerald-300" : "text-amber-300"} mb-2">${pay ? "갯벌 모금함" : "갯벌 지킴이 기금"}</h3>
+          <p class="text-slate-200 mb-3">${pay ? "고창갯벌을 깨끗하게 지키는 데 돈을 보태요.<br>모인 돈은 '기금 받기' 칸에 도착한 사람이 받아요."
+            : amount > 0 ? "모금함에 모인 돈을 모두 받아요!" : "모금함이 비어 있어요. 누군가 모금함에 돈을 넣으면 다시 쌓여요."}</p>
+          <div class="font-jua text-2xl text-white mb-4">${pay ? "-" : "+"}${amount}만 원${pay ? ` <span class="text-base text-slate-300">(모인 돈 ${gameState.fund}만)</span>` : ""}</div>
+          <button id="gkey-ok" class="btn-roll w-full py-3 rounded-xl font-jua text-xl text-white">확인</button>
+        </div>`);
+      document.getElementById("gkey-ok").onclick = () => { closeModal(); nextTurn(earnedDouble); };
     }
 
     function showGoldenKey(p, earnedDouble) {
@@ -4477,7 +4537,7 @@
     function showTourPicker(p) {
       let itemsHtml = "";
       for (let i = 0; i < BOARD_N; i++) {
-        if (i === TOUR || isKeyTile(i)) continue;      // 황금열쇠는 직접 고를 수 없어요
+        if (i === TOUR || isSpecial(i)) continue;      // 황금열쇠와 기금 칸은 직접 고를 수 없어요
         const isCorner = (i % SIDE_N === 0);
         const icon = isCorner ? CORNERS[i].icon : GOCHANG_PLACES[i].icon;
         const label = isCorner ? CORNERS[i].title : GOCHANG_PLACES[i].name;
@@ -4822,7 +4882,7 @@
           avatar: PLAYER_PRESETS[i].avatar, cash, pos: 0, prisonTurns: 0, tourReady: false,
           bankrupt: false, tollFree: 0, laps: 0
         })),
-        tiles, board: BOARD_N, currentIdx: 0, turnCount: 1, doubleCount: 0, over: false, seq: 0,
+        tiles, board: BOARD_N, currentIdx: 0, turnCount: 1, doubleCount: 0, fund: FUND_START, over: false, seq: 0,
         endAt: Date.now() + minutes * 60000
       };
     }
@@ -4831,7 +4891,7 @@
       Object.values(gameState.tiles).forEach(t => { tiles[t.index] = [t.owner, t.stage, !!t.festival]; });
       return {
         players: gameState.players, tiles, board: BOARD_N, currentIdx: gameState.currentIdx,
-        turnCount: gameState.turnCount, doubleCount: gameState.doubleCount,
+        turnCount: gameState.turnCount, doubleCount: gameState.doubleCount, fund: gameState.fund,
         over: gameState.over, endAt: gameState.endAt, seq: gameState.seq || 0
       };
     }
@@ -4865,6 +4925,7 @@
       gameState.currentIdx = s.currentIdx;
       gameState.turnCount = s.turnCount;
       gameState.doubleCount = s.doubleCount || 0;
+      gameState.fund = s.fund || 0;
       gameState.endAt = s.endAt;
       gameState.seq = s.seq || 0;
       syncVisuals();
@@ -5199,7 +5260,7 @@
       });
       gameState = {
         players: [], tiles, currentIdx: 0, turnCount: 1, timeLeft: 0, timerId: gameState.timerId,
-        busy: false, doubleCount: 0, over: false, endAt: snap.endAt, endShown: false
+        busy: false, doubleCount: 0, fund: snap.fund || 0, over: false, endAt: snap.endAt, endShown: false
       };
       snap.players.forEach(p => {
         const tok = createPlayerToken(p.color, p.avatar);
